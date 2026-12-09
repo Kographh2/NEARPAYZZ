@@ -1,0 +1,193 @@
+@import url("https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --np-primary: #6c3bff;
+  --np-secondary: #a855f7;
+  --np-dark: #0b0b0f;
+  --np-gray: #6b7280;
+  --np-white: #ffffff;
+  --np-bg: #0b0b0f;
+  --np-surface: #111116;
+  --np-surface-raised: #17171f;
+  --np-border: rgba(255, 255, 255, 0.09);
+  --np-text: #ffffff;
+  --np-text-muted: #a1a1aa;
+  --np-radius-sm: 8px;
+  --np-radius-md: 12px;
+  --np-radius-lg: 16px;
+}
+
+* {
+  border-color: var(--np-border);
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background: var(--np-bg);
+  color: var(--np-text);
+  font-family:
+    "Plus Jakarta Sans",
+    ui-sans-serif,
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+::selection {
+  background: rgba(108, 59, 255, 0.35);
+  color: #ffffff;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.12);
+  border-radius: 999px;
+  border: 2px solid var(--np-bg);
+}
+
+:focus-visible {
+  outline: 2px solid var(--np-secondary);
+  outline-offset: 2px;
+}
+
+@layer components {
+  .card {
+    @apply rounded-lg border bg-[#111116];
+    border-color: var(--np-border);
+  }
+
+  .card-raised {
+    @apply rounded-lg border bg-[#17171F];
+    border-color: var(--np-border);
+  }
+
+  .btn {
+    @apply inline-flex select-none items-center justify-center gap-2 rounded-md px-4 py-2.5 text-sm font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50;
+  }
+
+  .btn-primary {
+    @apply btn bg-[#6C3BFF] text-white hover:bg-[#7C4DFF];
+  }
+
+  .btn-secondary {
+    @apply btn border border-white/10 bg-[#17171F] text-white hover:bg-[#1E1E28];
+  }
+
+  .btn-ghost {
+    @apply btn text-zinc-300 hover:bg-white/5 hover:text-white;
+  }
+
+  .btn-danger {
+    @apply btn bg-red-500/15 text-red-300 hover:bg-red-500/25;
+  }
+
+  .btn-sm {
+    @apply px-3 py-1.5 text-xs;
+  }
+
+  .input {
+    @apply w-full rounded-md border border-white/10 bg-[#0B0B0F] px-3.5 py-2.5 text-sm text-white placeholder:text-zinc-500 focus:border-[#6C3BFF]/70 focus:outline-none focus:ring-2 focus:ring-[#6C3BFF]/25;
+  }
+
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-zinc-400;
+  }
+
+  .badge {
+    @apply inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium;
+    border-color: var(--np-border);
+  }
+
+  .eyebrow {
+    @apply text-[11px] font-semibold uppercase tracking-[0.22em] text-zinc-500;
+  }
+
+  .link {
+    @apply text-[#A855F7] underline-offset-4 transition-colors hover:text-white hover:underline;
+  }
+
+  .table-base {
+    @apply w-full border-collapse text-left text-sm;
+  }
+
+  .table-base thead th {
+    @apply border-b border-white/10 px-4 py-3 text-[11px] font-semibold uppercase tracking-wider text-zinc-500;
+  }
+
+  .table-base tbody td {
+    @apply border-b border-white/[0.06] px-4 py-3.5 align-middle text-zinc-300;
+  }
+
+  .table-base tbody tr:last-child td {
+    @apply border-b-0;
+  }
+
+  .table-base tbody tr:hover {
+    @apply bg-white/[0.02];
+  }
+
+  .code-block {
+    @apply overflow-x-auto rounded-md border border-white/10 bg-[#0B0B0F] p-4 font-mono text-[12.5px] leading-relaxed text-zinc-300;
+  }
+
+  .nav-link {
+    @apply flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-zinc-400 transition-colors hover:bg-white/5 hover:text-white;
+  }
+
+  .nav-link-active {
+    @apply bg-[#6C3BFF]/15 text-white;
+  }
+
+  .auth-grid-bg {
+    background-image:
+      radial-gradient(circle at 20% 20%, rgba(108, 59, 255, 0.22), transparent 42%),
+      radial-gradient(circle at 80% 70%, rgba(168, 85, 247, 0.12), transparent 45%),
+      linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+    background-size:
+      auto,
+      auto,
+      56px 56px,
+      56px 56px;
+  }
+
+  .hero-glow {
+    background:
+      radial-gradient(60% 60% at 50% 0%, rgba(108, 59, 255, 0.28), transparent 70%),
+      #111116;
+  }
+
+  .locked-preview {
+    filter: blur(6px);
+    opacity: 0.55;
+    pointer-events: none;
+    user-select: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}

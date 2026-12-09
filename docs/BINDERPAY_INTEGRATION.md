@@ -1,0 +1,178 @@
+# BinderPay QRIS Integration
+
+Official docs reviewed: https://binderpay.id/docs (QRIS MPM + SNAP authentication/callback sections). Re-check this source before implementation because provider docs and account configuration may change.
+
+## Base URLs
+- Sandbox: `https://api-sandbox.binderpay.id`
+- Production: `https://api.binderpay.id`
+
+## SNAP request authentication
+BinderPay documents RSA-SHA256 signatures. Required headers:
+- `Content-Type: application/json`
+- `X-TIMESTAMP`: ISO8601
+- `X-SIGNATURE`: base64 RSA-SHA256 signature
+- `X-PARTNER-ID`
+- `X-EXTERNAL-ID`: unique external ID
+- `CHANNEL-ID`: `QRIS` for QRIS channel
+
+Signing:
+1. Hash exact minified JSON request body using SHA-256, lowercase hex.
+2. Build `UPPERCASE_METHOD:endpointPath:hashedBody:timestamp`.
+3. Sign string with merchant private key using RSA-SHA256.
+4. Base64 encode signature.
+
+Do not assume the private key format; support PEM and validate at startup.
+
+## Current sandbox status (2026-12-09)
+Requests to `https://api-sandbox.binderpay.id` with partner `BP293370` are rejected.
+Latest raw evidence from `node scripts/binderpay-diagnostic.mjs` (report in `diagnostics/`):
+- `POST /v1.0/qr/qr-mpm-generate` -> HTTP `401`, body
+  `{"responseCode":"4014700","responseMessage":"Timestamp expired"}`.
+- Official `binderpay-nodejs@1.0.0` sends the same canonical SNAP signature and timestamp
+  and is rejected identically, so the app's signing code is not the differentiator.
+- The request timestamp is generated fresh immediately before send (4 ms delay), uses
+  `+07:00` without milliseconds, and is the exact string signed and sent.
+- BinderPay's `Date` header differs from local UTC by about 1.5 seconds (the header only
+  has one-second precision).
+- The locally generated signature verifies with the matching public key
+  (SHA-256 SPKI fingerprint `36b9fc37ccd51a5cff2cbf03ae63e2ebb1ff683a9873daae48617f05f59b7602`).
+
+Per BinderPay docs, `4014700` (generate) and `4015100` (query) mean **Invalid signature**;
+the "Timestamp expired" message is misleading. Most likely remaining causes:
+1. The public key registered for the sandbox partner/project is not the key matching
+   `private_key.pem` (fingerprint above). Confirm the registered key and that a new key ID
+   was created for the correct sandbox project.
+2. The sandbox project/environment used for the key does not match `X-PARTNER-ID`.
+3. Sandbox IP allowlisting is enabled and this machine/Vercel egress is not listed.
+
+`public_key.pem` must remain BinderPay's callback public key
+(`https://binderpay.id/docs/binderpay-public.pem`, SHA-256 fingerprint
+`0bf155373586f65fd31fa50c35e9f47a159d97b997e786e9585d39d6608f7be7`). It was previously
+overwritten with NearPay's own public key, which would break callback verification. The
+outbound signing key is `private_key.pem` only.
+
+Action required: confirm the registered key fingerprint/project and IP allowlist with
+BinderPay before claiming the sandbox flow works. Do not switch to production until sandbox
+success, pending, failed, duplicate, and invalid-signature cases are verified.
+
+## Generate QRIS
+`POST /v1.0/qr/qr-mpm-generate`
+
+Documented request fields:
+- `partnerReferenceNo` (merchant transaction ID)
+- `amount.value`
+- `amount.currency` = `IDR`
+- `validityPeriod` (required when `additionalInfo.isStatic=false`)
+- `additionalInfo.isStatic` = false for dynamic QRIS
+
+Example shape (use runtime values; do not hardcode):
+```json
+{
+  "partnerReferenceNo": "NP-LIC-ORDER-UNIQUE",
+  "amount": { "value": "50000.00", "currency": "IDR" },
+  "validityPeriod": "2026-12-08T12:00:00+07:00",
+  "additionalInfo": { "isStatic": false }
+}
+```
+
+Documented response includes:
+- `responseCode`, `responseMessage`
+- `partnerReferenceNo`
+- `qrUrl`
+- `qrContent`
+- `amount`
+- `feeAmount`
+- `additionalInfo.contractId`
+- `additionalInfo.expiredAt`
+
+Important: the docs' example response shows returned `amount.value` can differ from requested amount and includes `feeAmount`. Treat amount/fee semantics as provider-account-specific and reconcile with BinderPay before production. Never assume NearPay fee and BinderPay fee are the same thing. Do not silently change the displayed amount. Validate expected amount against the agreed provider contract and show the actual payable amount returned by the provider when appropriate.
+
+## QR image rendering
+- Prefer the provider's documented `qrUrl` as the image source after validating HTTPS and allowed provider host.
+- `qrContent` is QR payload text, not an image URL.
+- Do not invent a QR image URL or generate a QR payload from guessed fields.
+- Display payment details as normal text and include `Cek Pembayaran`.
+- Button calls backend query; never mark paid from the click.
+- If qrUrl cannot be loaded, show retry/support state and keep query available.
+
+## Query QRIS
+`POST /v1.0/qr/qr-mpm-query`
+
+Request:
+- `originalPartnerReferenceNo`
+- `serviceCode`: `"47"`
+- `additionalInfo.contractId`
+
+Response includes `latestTransactionStatus`, `transactionStatusDesc`, `paidTime`, `amount`, `feeAmount`.
+Documented status `00` means success in query example. Implement a strict status mapping based on full provider docs and sandbox results.
+
+## Cancel QRIS
+`POST /v1.0/qr/qr-mpm-cancel`
+
+Request:
+- `originalPartnerReferenceNo`
+- `reason`
+- `additionalInfo.contractId`
+
+Only cancel pending/eligible orders. Record provider response.
+
+## Callback
+QRIS callback endpoint path in docs: `/v1.0/qr/qr-mpm-notify` (the actual public URL can be routed internally to NearPay's webhook controller, but signature string must use the provider's registered SNAP endpoint path as configured).
+
+Callback fields include:
+- `originalReferenceNo`
+- `originalPartnerReferenceNo`
+- `latestTransactionStatus`
+- `amount.value`, `amount.currency`
+- `additionalInfo.contractId`, channel and optional issuer references.
+
+Documented QRIS status mapping:
+- `00` Success
+- `01` Initiated
+- `02` Paying
+- `03` Pending
+- `04` Refunded
+- `05` Canceled
+- `06` Failed
+- `07` Not found
+
+## Callback signature verification
+BinderPay docs specify:
+1. Read raw request body exactly as received.
+2. Validate `X-TIMESTAMP` within ±5 minutes.
+3. Hash raw body with SHA-256 lowercase hex.
+4. Build `POST:{endpointPath}:{hashedBody}:{timestamp}`.
+5. Verify `X-SIGNATURE` with BinderPay public key using RSA-SHA256.
+6. Verify `X-PARTNER-ID` matches expected partner.
+7. Deduplicate `X-EXTERNAL-ID`.
+8. Process event idempotently.
+9. Return HTTP 200 with QRIS response body only after successful processing; invalid signatures return non-200.
+
+BinderPay docs show QRIS success response:
+```json
+{
+  "responseCode": "2005200",
+  "responseMessage": "success"
+}
+```
+
+Provider docs mention callback retries. Implement idempotency even if retry schedule changes.
+
+## Reconciliation
+Both callback and manual query must call the same reconciliation service.
+- Lock local order.
+- Match partnerReferenceNo and contractId.
+- Validate amount/currency and expected payment.
+- Ensure order not already applied.
+- Update payment state.
+- Activate license once if license order.
+- Emit outbox event for Telegram/web notifications.
+- Store redacted provider payload.
+
+## Production gate
+Before production:
+- Obtain approved merchant credentials and callback configuration.
+- Confirm exact amount and fee semantics with BinderPay for NearPay account.
+- Verify QR URL behavior and expiry.
+- Test success, pending, failed, cancelled, expired, duplicate callback, invalid signature, amount mismatch, delayed callback.
+- Never use live credentials in local examples or commit them.

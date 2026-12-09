@@ -1,0 +1,27 @@
+# Release Checklist
+
+- [ ] All credentials configured in server environment only.
+- [ ] Supabase RLS enabled and policy tests pass.
+- [ ] One project per user constraint verified.
+- [ ] License gate enforced server-side on every billable route.
+- [ ] Price changes do not alter existing license snapshots.
+- [ ] Web and Telegram create orders through same service.
+- [ ] BinderPay sandbox QRIS generate/query/cancel tested.
+- [ ] Callback raw-body signature verification tested.
+- [ ] Duplicate callback cannot duplicate activation or ledger entry.
+- [ ] Amount mismatch moves order to review.
+- [ ] QRIS amount/fee semantics confirmed with BinderPay.
+- [ ] QR image uses provider qrUrl only after URL validation.
+- [ ] Check Payment button never self-confirms payment.
+- [ ] API key hash/pepper and rotation tested.
+- [ ] Fee Rp100 applied exactly once on successful developer transaction.
+- [ ] Customer QRIS amount is not increased by NearPay fee.
+- [ ] Withdrawal min Rp50,000 enforced server-side.
+- [ ] TOTP enrollment, recovery, replay and rate-limit tested.
+- [ ] Telegram account linking is one-time and expires.
+- [ ] Telegram commands are scoped to linked user.
+- [ ] Super Admin bot controls inaccessible to normal users.
+- [ ] Broadcast preview, confirmation, rate limits and audit log tested.
+- [ ] WhatsApp support template contains no secrets.
+- [ ] No reward logic shipped in v1.
+- [ ] Backup/restore and incident procedures documented.

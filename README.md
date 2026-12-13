@@ -106,7 +106,7 @@ BinderPay callback:
 - Mode simulator menerima callback tanpa signature hanya untuk pengembangan lokal.
 
 Telegram webhook:
-- Set webhook ke `https://<domain>/v1/webhooks/telegram` dengan `secret_token` yang sama dengan `TELEGRAM_WEBHOOK_SECRET`.
+- Set webhook Telegram ke `https://api.nearpay.biz.id/v1/webhooks/telegram` dengan `secret_token` yang sama dengan `TELEGRAM_WEBHOOK_SECRET`.
 - Perintah user: `/start [KODE]`, `/help`, `/balance`, `/mutation`, `/transactions`, `/license`, `/usage`, `/unlink`.
 
 Cron (wajib di production):
@@ -116,11 +116,12 @@ Cron (wajib di production):
 
 ## Deployment (Vercel + Supabase)
 1. Push repo ke GitHub, import di Vercel. **Root Directory = root repo** (bukan subfolder), framework Next.js, Node 20/22.
-2. Set environment variables dari `.env.example`. Wajib: `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, `API_KEY_PEPPER`, `APP_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`, `WEBHOOK_SIGNING_SECRET`, `BINDERPAY_PARTNER_ID`.
+2. Set environment variables di Vercel untuk production dan preview (atau salin dari `.env` untuk lokal). Wajib: `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `API_KEY_PEPPER`, `APP_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`, `WEBHOOK_SIGNING_SECRET`, `BINDERPAY_PARTNER_ID`.
 3. Terapkan migrasi: `npm run db:migrate` dari mesin lokal dengan `DATABASE_URL` produksi, atau `supabase db push`.
 4. Untuk BinderPay di Vercel, isi `BINDERPAY_PRIVATE_KEY_PEM`/`BINDERPAY_PUBLIC_KEY_PEM` dengan isi PEM asli dan escape newline sebagai `\n` (file `.pem` tidak ikut ter-deploy).
-5. Daftarkan callback BinderPay ke `https://<domain>/v1.0/qr/qr-mpm-notify` dan pastikan domain publik HTTPS.
-6. `pg` sudah ditandai `serverExternalPackages`; pool dibatasi `PG_POOL_MAX` (default 5) untuk menghindari kehabisan koneksi pooler.
+5. Daftarkan callback BinderPay ke `https://api.nearpay.biz.id/v1.0/qr/qr-mpm-notify` dan pastikan domain publik HTTPS.
+6. Middleware memisahkan domain: domain utama untuk halaman web dan `/api/*` internal; domain API untuk `/v1/*`, `/v1.0/*`, dan `/api/cron/tick`. `/v1/*` di domain utama redirect 308 ke domain API; host lain 404 di production. Pastikan kedua domain terattach di Vercel dan `NEXT_PUBLIC_APP_URL`/`NEXT_PUBLIC_API_URL` sesuai.
+7. `pg` sudah ditandai `serverExternalPackages`; pool dibatasi `PG_POOL_MAX` (default 5) untuk menghindari kehabisan koneksi pooler.
 
 ## Tests
 ```bash

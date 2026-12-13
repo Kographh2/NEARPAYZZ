@@ -229,6 +229,20 @@ describe("BinderPay key source conflict", () => {
     expect(result.readyForLive).toBe(false);
     expect(result.reasons.join(" ")).toMatch(/Konflik/);
   });
+
+  it("explains when KEY_PATH contains PEM contents", () => {
+    const result = resolveBinderPayConfig(
+      baseEnv({
+        BINDERPAY_PRIVATE_KEY_PEM: undefined,
+        BINDERPAY_PRIVATE_KEY_PATH: merchant.privateKey,
+      }),
+      { isProd: true },
+    );
+
+    expect(result.readyForLive).toBe(false);
+    expect(result.reasons.join(" ")).toMatch(/berisi isi PEM, bukan path file/);
+    expect(result.reasons.join(" ")).not.toContain(merchant.privateKey);
+  });
 });
 
 describe("BinderPay signatures", () => {

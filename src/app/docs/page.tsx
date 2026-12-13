@@ -75,7 +75,7 @@ export default async function DocsPage() {
               ditentukan server, bukan client.
             </p>
             <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-zinc-500">
-              <span className="badge border-white/10 bg-white/5">Base URL {config.appUrl}</span>
+              <span className="badge border-white/10 bg-white/5">Base URL {config.apiUrl}</span>
               <span className="badge border-white/10 bg-white/5">JSON</span>
               <span className="badge border-emerald-500/20 bg-emerald-500/10 text-emerald-200">
                 {config.binderpay.mode === "simulator"
@@ -110,7 +110,7 @@ Content-Type: application/json`}</pre>
               <code>Idempotency-Key</code>. External ID harus unik per project; request
               dengan external ID yang sama mengembalikan transaksi yang sudah ada.
             </p>
-            <pre className="code-block">{`curl -X POST ${config.appUrl}/v1/qris/create \\
+            <pre className="code-block">{`curl -X POST ${config.apiUrl}/v1/qris/create \\
   -H "Authorization: Bearer $NEARPAY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: order-001" \\
@@ -147,7 +147,7 @@ Content-Type: application/json`}</pre>
               Status: <code>pending</code>, <code>paid</code>, <code>expired</code>,{" "}
               <code>cancelled</code>, <code>failed</code>, <code>review</code>.
             </p>
-            <pre className="code-block">{`curl ${config.appUrl}/v1/qris/trx_xxx \\
+            <pre className="code-block">{`curl ${config.apiUrl}/v1/qris/trx_xxx \\
   -H "Authorization: Bearer $NEARPAY_API_KEY"`}</pre>
             <p className="text-sm leading-relaxed text-zinc-400">
               Batalkan transaksi pending: <code>POST /v1/qris/:id/cancel</code>. Daftar
@@ -234,7 +234,7 @@ res.status(200).end();`}</pre>
               <code>POST /v1/withdrawals</code> membuat reservasi saldo; minimum{" "}
               {formatIDR(50_000)}. Penarikan direview manual oleh admin.
             </p>
-            <pre className="code-block">{`curl -X POST ${config.appUrl}/v1/withdrawals \\
+            <pre className="code-block">{`curl -X POST ${config.apiUrl}/v1/withdrawals \\
   -H "Authorization: Bearer $NEARPAY_API_KEY" \\
   -H "Content-Type: application/json" \\
   -H "Idempotency-Key: wd-001" \\

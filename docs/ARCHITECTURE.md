@@ -15,6 +15,7 @@
 ## Domains
 - `nearpay.biz.id`: web dashboard, price, docs, super-admin.
 - `api.nearpay.biz.id`: public developer API and internal provider/Telegram webhooks.
+- Middleware memisahkan keduanya: domain utama untuk halaman web dan `/api/*` internal; domain API untuk `/v1/*`, `/v1.0/*`, dan `/api/cron/tick`. `/v1/*` di domain utama redirect 308 ke domain API; host lain 404 di production.
 - Telegram webhook route hosted on API domain.
 
 ## Main modules

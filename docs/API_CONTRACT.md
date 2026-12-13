@@ -3,6 +3,11 @@
 All JSON errors use a stable shape:
 `{ "error": { "code": "LICENSE_REQUIRED", "message": "Lisensi aktif diperlukan.", "request_id": "..." } }`
 
+## Domains
+- Main web: `https://www.nearpay.biz.id` (halaman web dan `/api/*` internal).
+- API: `https://api.nearpay.biz.id` (`/v1/*`, `/v1.0/*`, `/api/cron/tick`).
+- `/v1/*` di domain utama redirect 308 ke domain API. Host lain 404 di production.
+
 ## Public developer API
 - `POST /v1/qris/create`
 - `GET /v1/qris/:id`

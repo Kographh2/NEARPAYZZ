@@ -98,6 +98,13 @@ function loadEnv() {
 }
 
 function readPemFile(filePath) {
+  if (filePath.includes("-----BEGIN") && filePath.includes("-----END")) {
+    return {
+      pem: "",
+      error: "Nilai KEY_PATH berisi isi PEM, bukan path file. Gunakan variabel *_PEM atau isi path file yang benar.",
+    };
+  }
+
   let raw;
   try {
     raw = fs.readFileSync(path.resolve(root, filePath), "utf8");
@@ -130,6 +137,13 @@ function loadPem(
 
   const configuredPath = (env[pathName] ?? "").trim();
   if (configuredPath) {
+    if (configuredPath.includes("-----BEGIN") && configuredPath.includes("-----END")) {
+      return {
+        pem: "",
+        source: "path",
+        error: "Nilai KEY_PATH berisi isi PEM, bukan path file. Gunakan variabel *_PEM atau isi path file yang benar.",
+      };
+    }
     const loaded = readPemFile(configuredPath);
     return loaded.pem
       ? { pem: loaded.pem, source: "path", path: configuredPath }

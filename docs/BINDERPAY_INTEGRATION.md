@@ -117,7 +117,7 @@ Request:
 Only cancel pending/eligible orders. Record provider response.
 
 ## Callback
-QRIS callback endpoint path in docs: `/v1.0/qr/qr-mpm-notify` (the actual public URL can be routed internally to NearPay's webhook controller, but signature string must use the provider's registered SNAP endpoint path as configured).
+QRIS callback endpoint path in docs: `/v1.0/qr/qr-mpm-notify` (the actual public URL can be routed internally to NearPay's webhook controller, but signature string must use the provider's registered SNAP endpoint path as configured). NearPay public callback URL: `https://api.nearpay.biz.id/v1.0/qr/qr-mpm-notify`; `/v1.0/...` on the main domain redirects 308 to the API domain.
 
 Callback fields include:
 - `originalReferenceNo`

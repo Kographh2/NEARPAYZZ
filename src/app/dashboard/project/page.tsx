@@ -443,7 +443,7 @@ export default async function ProjectPage() {
               <span>·</span>
               <span>Diperbarui {formatDateTime(endpoint.updatedAt)}</span>
               <span>·</span>
-              <span>Callback provider: {config.appUrl}/v1.0/qr/qr-mpm-notify</span>
+              <span>Callback provider (API domain): {config.apiUrl}/v1.0/qr/qr-mpm-notify</span>
             </div>
 
             {deliveries.length > 0 ? (

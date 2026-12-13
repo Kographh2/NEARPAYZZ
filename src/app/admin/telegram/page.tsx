@@ -89,8 +89,10 @@ export default async function AdminTelegramPage() {
           Daftarkan otomatis endpoint{" "}
           <code className="text-zinc-400">/v1/webhooks/telegram</code> ke Telegram
           memakai secret token server. URL diambil dari{" "}
-          <code className="text-zinc-400">NEXT_PUBLIC_APP_URL</code> jika HTTPS, atau
-          domain HTTPS halaman ini.
+          <code className="text-zinc-400">NEXT_PUBLIC_API_URL</code>.
+        </p>
+        <p className="mt-1 font-mono text-xs text-zinc-400">
+          {config.apiUrl}/v1/webhooks/telegram
         </p>
         <ActionForm
           action={setTelegramWebhookAction}

@@ -1,44 +1,10 @@
 "use server";
 
-import { headers } from "next/headers";
 import { revalidatePath } from "next/cache";
 import { getRequestMeta, requireAdminAssured } from "@/server/auth";
 import { recordAudit } from "@/server/audit";
 import { config } from "@/server/config";
 import type { ActionResult } from "@/lib/action-result";
-
-function isLocalHost(host: string): boolean {
-  return /^(localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1\])(?::\d+)?$/i.test(host);
-}
-
-function resolveWebhookOrigin(
-  configuredAppUrl: string,
-  requestHost: string | null,
-  requestProtocol: string | null,
-): string | null {
-  try {
-    const configured = new URL(configuredAppUrl);
-    if (configured.protocol === "https:" && !isLocalHost(configured.host)) {
-      return configured.origin;
-    }
-  } catch {
-    void 0;
-  }
-
-  if (
-    requestHost &&
-    requestProtocol === "https" &&
-    !isLocalHost(requestHost)
-  ) {
-    try {
-      return new URL(`https://${requestHost}`).origin;
-    } catch {
-      return null;
-    }
-  }
-
-  return null;
-}
 
 export async function setTelegramWebhookAction(
   _prev: ActionResult,
@@ -63,31 +29,18 @@ export async function setTelegramWebhookAction(
     };
   }
 
-  const requestHeaders = await headers();
-  const requestHost = requestHeaders.get("x-forwarded-host") ?? requestHeaders.get("host");
-  const requestProtocol = (requestHeaders.get("x-forwarded-proto") ?? "")
-    .split(",")[0]
-    .trim()
-    .toLowerCase();
-  const origin = resolveWebhookOrigin(
-    config.appUrl,
-    requestHost,
-    requestProtocol,
-  );
-
-  if (!origin) {
-    return {
-      ok: false,
-      error:
-        "Webhook Telegram membutuhkan URL publik HTTPS. Set NEXT_PUBLIC_APP_URL ke domain HTTPS, atau akses halaman admin ini melalui HTTPS.",
-    };
-  }
-
   let webhookUrl: string;
   try {
-    webhookUrl = new URL("/v1/webhooks/telegram", origin).toString();
+    const url = new URL("/v1/webhooks/telegram", config.apiUrl);
+    if (url.protocol !== "https:" && config.isProd) {
+      return {
+        ok: false,
+        error: "NEXT_PUBLIC_API_URL harus HTTPS di production.",
+      };
+    }
+    webhookUrl = url.toString();
   } catch {
-    return { ok: false, error: "URL webhook tidak valid." };
+    return { ok: false, error: "NEXT_PUBLIC_API_URL tidak valid." };
   }
 
   let response: Response;

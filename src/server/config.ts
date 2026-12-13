@@ -51,7 +51,22 @@ interface LoadedPem {
   fallback?: boolean;
 }
 
+function isPemBlock(value: string): boolean {
+  return value.includes("-----BEGIN") && value.includes("-----END");
+}
+
+function pemPathError(inlineName: string, pathName: string): string {
+  return `${pathName} berisi isi PEM, bukan path file. Hapus nilai PATH ini dan gunakan ${inlineName}, atau isi path file yang benar.`;
+}
+
 function readPemFile(filePath: string): { pem: string; error?: string } {
+  if (isPemBlock(filePath)) {
+    return {
+      pem: "",
+      error: "Nilai KEY_PATH berisi isi PEM, bukan path file. Gunakan variabel *_PEM atau isi path file yang benar.",
+    };
+  }
+
   let raw: string;
   try {
     raw = fs.readFileSync(path.resolve(filePath), "utf8");
@@ -82,6 +97,13 @@ function loadPem(
 
   const configuredPath = readEnv(rawEnv, pathName);
   if (configuredPath) {
+    if (isPemBlock(configuredPath)) {
+      return {
+        pem: "",
+        source: "path",
+        error: pemPathError(inlineName, pathName),
+      };
+    }
     // An explicit path must win. Do not silently fall back to a default file:
     // a wrong path should be visible instead of loading a different key.
     const loaded = readPemFile(configuredPath);
@@ -121,6 +143,14 @@ function resolveKeySource(
 ): LoadedPem {
   const inline = readPemInline(rawEnv, inlineName);
   const configuredPath = readEnv(rawEnv, pathName);
+
+  if (configuredPath && isPemBlock(configuredPath)) {
+    return {
+      pem: "",
+      source: "path",
+      error: pemPathError(inlineName, pathName),
+    };
+  }
 
   if (inline && configuredPath) {
     const inlinePem =
@@ -477,11 +507,36 @@ export function serverSecret(name: keyof typeof DEV_SECRETS): string {
 
 const binderPayResolution = resolveBinderPayConfig(process.env, { isProd });
 
+const appUrl = env("NEXT_PUBLIC_APP_URL", "http://localhost:3000").replace(/\/$/, "");
+
+function deriveApiUrl(mainUrl: string): string {
+  if (!isProd) return mainUrl;
+  try {
+    const url = new URL(mainUrl);
+    if (url.port) return mainUrl;
+    const host = url.hostname.replace(/^www\./, "");
+    return `${url.protocol}//api.${host}`;
+  } catch {
+    return mainUrl;
+  }
+}
+
+function normalizeUrl(value: string, fallback: string): string {
+  try {
+    return new URL(value).toString().replace(/\/$/, "");
+  } catch {
+    return fallback;
+  }
+}
+
+const apiUrl = normalizeUrl(env("NEXT_PUBLIC_API_URL") || deriveApiUrl(appUrl), appUrl);
+
 export const config = {
   isProd,
   isDev,
   isTest,
-  appUrl: env("NEXT_PUBLIC_APP_URL", "http://localhost:3000").replace(/\/$/, ""),
+  appUrl,
+  apiUrl,
   databaseUrl: env("DATABASE_URL"),
   pgPoolMax: Math.max(1, Number(env("PG_POOL_MAX", "5")) || 5),
   pgSslNoVerify: env("PGSSL_NO_VERIFY") === "true",

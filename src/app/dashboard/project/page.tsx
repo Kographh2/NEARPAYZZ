@@ -8,7 +8,7 @@ import {
   Webhook,
 } from "lucide-react";
 import { requireUser } from "@/server/auth";
-import { config } from "@/server/config";
+import { config, getBinderPayConfig } from "@/server/config";
 import { getLicenseState } from "@/server/services/licenses";
 import {
   getApiUsage,
@@ -46,6 +46,12 @@ export default async function ProjectPage() {
   const user = await requireUser();
   const project = await getUserProject(user.id);
   const license = await getLicenseState(user.id);
+  const payment = getBinderPayConfig();
+  const paymentBadge = payment.simulator
+    ? { status: "pending", label: "Simulator" }
+    : payment.readyForLive
+      ? { status: "active", label: "Aktif" }
+      : { status: "warning", label: "Belum dikonfigurasi" };
 
   if (!project) {
     return (
@@ -165,6 +171,120 @@ export default async function ProjectPage() {
             </div>
           </ActionForm>
         </div>
+      </section>
+
+      <section className="card p-5">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <div className="flex items-center gap-2">
+              <ShieldCheck className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
+              <h2 className="text-sm font-semibold text-white">
+                Integrasi BinderPay
+              </h2>
+            </div>
+            <p className="mt-1 text-xs text-zinc-500">
+              Status dibaca dari konfigurasi server yang sama dengan pembayaran,
+              bukan dari flag frontend.
+            </p>
+          </div>
+          <StatusBadge
+            status={paymentBadge.status}
+            label={paymentBadge.label}
+          />
+        </div>
+
+        {payment.reasons.length > 0 ? (
+          <Alert variant="danger" title="Konfigurasi belum lengkap" className="mt-4">
+            <ul className="list-disc space-y-1 pl-4">
+              {payment.reasons.map((reason) => (
+                <li key={reason}>{reason}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+
+        {payment.warnings.length > 0 ? (
+          <Alert variant="warning" title="Perhatian konfigurasi" className="mt-4">
+            <ul className="list-disc space-y-1 pl-4">
+              {payment.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          </Alert>
+        ) : null}
+
+        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+          <div>
+            <dt className="text-xs text-zinc-500">Mode</dt>
+            <dd className="mt-1 font-medium text-white">
+              {payment.mode === "live"
+                ? "LIVE"
+                : payment.mode === "simulator"
+                  ? "SIMULATOR"
+                  : "NONAKTIF"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Environment</dt>
+            <dd className="mt-1 font-medium text-white">
+              {payment.baseUrl === "https://api.binderpay.id"
+                ? "Production"
+                : payment.baseUrl === "https://api-sandbox.binderpay.id"
+                  ? "Sandbox"
+                  : "Custom"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Base URL</dt>
+            <dd className="mt-1 truncate font-mono text-xs text-zinc-300">
+              {payment.baseUrl || "-"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Channel</dt>
+            <dd className="mt-1 font-medium text-white">
+              {payment.channelId || "-"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Partner ID</dt>
+            <dd className="mt-1 font-mono text-xs text-zinc-300">
+              {payment.partnerId || "-"}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Private key</dt>
+            <dd className="mt-1 text-xs text-zinc-300">
+              {payment.privateKey.valid
+                ? `Valid ${payment.privateKey.bits ?? "?"}-bit (${payment.privateKey.source})`
+                : `Tidak valid${
+                    payment.privateKey.error ? `: ${payment.privateKey.error}` : ""
+                  }`}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Public callback</dt>
+            <dd className="mt-1 text-xs text-zinc-300">
+              {payment.publicKey.valid
+                ? `Valid ${payment.publicKey.bits ?? "?"}-bit (${payment.publicKey.source})`
+                : `Tidak valid${
+                    payment.publicKey.error ? `: ${payment.publicKey.error}` : ""
+                  }`}
+            </dd>
+          </div>
+          <div>
+            <dt className="text-xs text-zinc-500">Siap live</dt>
+            <dd className="mt-1 font-medium text-white">
+              {payment.readyForLive ? "Ya" : "Tidak"}
+            </dd>
+          </div>
+        </dl>
+
+        {payment.simulator ? (
+          <p className="mt-4 text-xs text-zinc-500">
+            Mode simulator membuat QR lokal dan tidak menghubungi BinderPay.
+          </p>
+        ) : null}
       </section>
 
       <section className="card" id="api-keys">

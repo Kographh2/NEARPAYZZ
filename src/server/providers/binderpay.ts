@@ -1,7 +1,10 @@
 import { createSign, createVerify } from "node:crypto";
 import QRCode from "qrcode";
 import { sha256Hex } from "@/server/crypto";
-import { config } from "@/server/config";
+import { config, requireBinderPayConfig } from "@/server/config";
+import { BINDERPAY_NOT_CONFIGURED, ProviderError } from "@/server/provider-error";
+
+export { BINDERPAY_NOT_CONFIGURED, ProviderError };
 
 export type ProviderPaymentStatus =
   | "pending"
@@ -40,17 +43,7 @@ export interface QueriedQris {
   rawRedacted: Record<string, unknown>;
 }
 
-export class ProviderError extends Error {
-  code: string;
-  providerCode?: string;
 
-  constructor(code: string, message: string, providerCode?: string) {
-    super(message);
-    this.name = "ProviderError";
-    this.code = code;
-    this.providerCode = providerCode;
-  }
-}
 
 export function isBinderPayModeLive(): boolean {
   return config.binderpay.mode === "live";
@@ -171,20 +164,8 @@ function requiredLiveCredentials(): {
   partnerId: string;
   privateKeyPem: string;
 } {
-  const { partnerId, privateKeyPem, mode } = config.binderpay;
-  if (mode !== "live") {
-    throw new ProviderError(
-      "PROVIDER_NOT_CONFIGURED",
-      "BinderPay belum dikonfigurasi untuk mode live.",
-    );
-  }
-  if (!partnerId || !privateKeyPem) {
-    throw new ProviderError(
-      "PROVIDER_NOT_CONFIGURED",
-      "Kredensial BinderPay (partner ID / private key) belum tersedia.",
-    );
-  }
-  return { partnerId, privateKeyPem };
+  const live = requireBinderPayConfig();
+  return { partnerId: live.partnerId, privateKeyPem: live.privateKeyPem };
 }
 
 async function snapRequest(
@@ -277,12 +258,7 @@ export async function generateQris(
     };
   }
 
-  if (config.binderpay.mode !== "live") {
-    throw new ProviderError(
-      "PROVIDER_DISABLED",
-      "Pembayaran belum dikonfigurasi. Hubungi admin NearPay.",
-    );
-  }
+  requireBinderPayConfig();
 
   const response = await snapRequest(
     config.binderpay.generatePath,
@@ -332,12 +308,13 @@ export async function queryQris(input: {
   contractId: string | null;
   externalId: string;
 }): Promise<QueriedQris> {
-  if (config.binderpay.mode !== "live") {
+  if (config.binderpay.mode === "simulator") {
     throw new ProviderError(
       "PROVIDER_NOT_LIVE",
       "Query provider hanya tersedia pada mode live.",
     );
   }
+  requireBinderPayConfig();
 
   const response = await snapRequest(
     config.binderpay.queryPath,
@@ -391,12 +368,8 @@ export async function cancelQris(input: {
   if (config.binderpay.mode === "simulator") {
     return { responseCode: "2005700", simulated: true };
   }
-  if (config.binderpay.mode !== "live") {
-    throw new ProviderError(
-      "PROVIDER_DISABLED",
-      "Pembayaran belum dikonfigurasi. Hubungi admin NearPay.",
-    );
-  }
+  requireBinderPayConfig();
+
   const response = await snapRequest(
     config.binderpay.cancelPath,
     {

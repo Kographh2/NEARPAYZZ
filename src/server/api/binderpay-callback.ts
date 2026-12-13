@@ -67,11 +67,18 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
     if (!config.binderpay.partnerId || partnerId !== config.binderpay.partnerId) {
       return errorResponse(401, "INVALID_PARTNER", "Partner ID tidak dikenal.");
     }
-    if (!config.binderpay.publicKeyPem) {
+    if (
+      !config.binderpay.publicKeyPem ||
+      !config.binderpay.publicKeyInfo.valid
+    ) {
       return errorResponse(
         503,
-        "CALLBACK_KEY_MISSING",
-        "Public key BinderPay belum dikonfigurasi di server.",
+        config.binderpay.publicKeyPem
+          ? "CALLBACK_KEY_INVALID"
+          : "CALLBACK_KEY_MISSING",
+        config.binderpay.publicKeyPem
+          ? "Kunci public callback BinderPay tidak valid di server."
+          : "Public key BinderPay belum dikonfigurasi di server.",
       );
     }
     if (!validateBinderPayTimestamp(timestamp)) {

@@ -78,7 +78,11 @@ export default async function DocsPage() {
               <span className="badge border-white/10 bg-white/5">Base URL {config.appUrl}</span>
               <span className="badge border-white/10 bg-white/5">JSON</span>
               <span className="badge border-emerald-500/20 bg-emerald-500/10 text-emerald-200">
-                {config.binderpay.mode === "simulator" ? "Mode simulator (dev)" : `BinderPay ${config.binderpay.mode}`}
+                {config.binderpay.mode === "simulator"
+                ? "Mode simulator (dev)"
+                : config.binderpay.readyForLive
+                  ? "BinderPay live siap"
+                  : `BinderPay ${config.binderpay.mode} belum siap`}
               </span>
             </div>
           </div>

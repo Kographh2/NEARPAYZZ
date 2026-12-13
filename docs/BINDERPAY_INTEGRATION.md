@@ -176,3 +176,21 @@ Before production:
 - Verify QR URL behavior and expiry.
 - Test success, pending, failed, cancelled, expired, duplicate callback, invalid signature, amount mismatch, delayed callback.
 - Never use live credentials in local examples or commit them.
+
+## NearPay production configuration (2026-12-13)
+
+Environment names used by `src/server/config.ts`:
+- `BINDERPAY_MODE`: `production`/`live`/`prod` -> live; `sandbox`/`simulator`/`test`/`dev` -> simulator; `disabled`/`off`/`none` -> disabled. Empty in production is disabled (fail closed); empty outside production is simulator.
+- `BINDERPAY_BASE_URL`: live must be `https://api.binderpay.id`; simulator uses `https://api-sandbox.binderpay.id`.
+- `BINDERPAY_PARTNER_ID`: required for live.
+- `BINDERPAY_CHANNEL_ID`: defaults to `QRIS`.
+- Keys: `BINDERPAY_PRIVATE_KEY_PEM` or `BINDERPAY_PRIVATE_KEY_PATH` (default `private_key.pem`) for request signing; `BINDERPAY_PUBLIC_KEY_PEM` or `BINDERPAY_PUBLIC_KEY_PATH` (default `binderpay-public.pem`, fallback `public_key.pem`) for callback verification. An explicit PATH wins over the default and over the other PEM variable; it does not silently fall back. If both an inline PEM and a PATH are set, they must be identical; a mismatch is a configuration conflict and blocks readiness.
+
+Key mapping in this repo:
+- `private_key.pem`: NearPay merchant private key (RSA 2048) for signing SNAP requests. Do not commit or print.
+- `binderpay-public.pem` and `public_key.pem`: BinderPay callback public key (RSA 1023, SHA-256 SPKI fingerprint `0bf155373586f65fd31fa50c35e9f47a159d97b997e786e9585d39d6608f7be7`). They are the same key. Do not overwrite `public_key.pem` with the merchant public key; that breaks callback verification.
+- The merchant public key derived from `private_key.pem` (SHA-256 SPKI fingerprint `36b9fc37ccd51a5cff2cbf03ae63e2ebb1ff683a9873daae48617f05f59b7602`) is the key that must be registered at BinderPay for request signature verification. It is not the same key as the callback public key.
+- `scripts/binderpay-diagnostic-production.mjs` is the read-only production check. It prints presence, mode, base URL, masked partner ID, PEM validity/type/size, fingerprints (metadata only), and readiness. It never calls the API or prints key contents.
+- `scripts/binderpay-diagnostic.mjs` is sandbox-only and refuses a production base URL. Do not use it to conclude that production is misconfigured.
+
+Production readiness requires all live reasons to be empty. A 1023-bit callback key is accepted but flagged as a warning because it is nonstandard; verify with BinderPay.

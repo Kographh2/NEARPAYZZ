@@ -117,6 +117,7 @@ Cron (wajib di production):
 ## Deployment (Vercel + Supabase)
 1. Push repo ke GitHub, import di Vercel. **Root Directory = root repo** (bukan subfolder), framework Next.js, Node 20/22.
 2. Set environment variables di Vercel untuk production dan preview (atau salin dari `.env` untuk lokal). Wajib: `DATABASE_URL`, `NEXT_PUBLIC_APP_URL`, `NEXT_PUBLIC_API_URL`, `API_KEY_PEPPER`, `APP_ENCRYPTION_KEY`, `TOTP_ENCRYPTION_KEY`, `CRON_SECRET`, `WEBHOOK_SIGNING_SECRET`, `BINDERPAY_PARTNER_ID`.
+   Untuk Supabase pooler, set `PGSSL_NO_VERIFY=true` (atau biarkan unset; aplikasi otomatis fallback ke TLS tanpa verifikasi untuk host `.supabase.com` saat verifikasi gagal, dan menulis warning ke log).
 3. Terapkan migrasi: `npm run db:migrate` dari mesin lokal dengan `DATABASE_URL` produksi, atau `supabase db push`.
 4. Untuk BinderPay di Vercel, isi `BINDERPAY_PRIVATE_KEY_PEM`/`BINDERPAY_PUBLIC_KEY_PEM` dengan isi PEM asli dan escape newline sebagai `\n` (file `.pem` tidak ikut ter-deploy).
 5. Daftarkan callback BinderPay ke `https://api.nearpay.biz.id/v1.0/qr/qr-mpm-notify` dan pastikan domain publik HTTPS.

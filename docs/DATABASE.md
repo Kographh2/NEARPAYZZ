@@ -60,5 +60,5 @@ Use UUID primary keys except where provider IDs or Telegram IDs must be preserve
 
 ## Operational notes
 - `PG_POOL_MAX` defaults to 5; keep it small when using a Supabase pooler.
-- `PGSSL_NO_VERIFY=true` only if the connection cannot verify the provider certificate chain.
+- `PGSSL_NO_VERIFY=true` hanya jika chain sertifikat provider tidak dapat diverifikasi (kasus Supabase pooler di project ini). Aplikasi juga otomatis fallback ke `rejectUnauthorized:false` untuk host `.supabase.com`/`.supabase.co` jika verifikasi TLS gagal dengan `SELF_SIGNED_CERT_IN_CHAIN`, dan menulis warning ke log. Untuk TLS penuh, sediakan CA/SSL yang benar daripada mematikan verifikasi.
 - Back up before destructive changes; no migration deletes data.

@@ -1,6 +1,7 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import pg from "pg";
 import { config } from "@/server/config";
+import { isSupabasePooler, isTlsVerificationError } from "./tls";
 
 export type DbDialect = "postgres";
 export type DbParam = string | number | bigint | null | Uint8Array;
@@ -179,11 +180,13 @@ function pgSslConfig(connectionString: string): pg.PoolConfig["ssl"] {
   return { rejectUnauthorized: true };
 }
 
-function createPostgresClient(connectionString: string): PgClient {
-  configurePgTypeParsers();
+function createPostgresPool(
+  connectionString: string,
+  ssl: pg.PoolConfig["ssl"],
+): pg.Pool {
   const pool = new pg.Pool({
     connectionString,
-    ssl: pgSslConfig(connectionString),
+    ssl,
     max: config.pgPoolMax,
     application_name: "nearpay",
     connectionTimeoutMillis: 10_000,
@@ -195,7 +198,16 @@ function createPostgresClient(connectionString: string): PgClient {
       error instanceof Error ? error.message : error,
     );
   });
-  return new PgClient(pool);
+  return pool;
+}
+
+async function assertPoolReachable(pool: pg.Pool): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query("SELECT 1");
+  } finally {
+    client.release();
+  }
 }
 
 async function createRootClient(): Promise<DbClient> {
@@ -204,7 +216,45 @@ async function createRootClient(): Promise<DbClient> {
       "DATABASE_URL wajib diisi dengan connection string Supabase Postgres. Aplikasi tidak lagi memakai database lokal.",
     );
   }
-  return createPostgresClient(config.databaseUrl);
+
+  const connectionString = config.databaseUrl;
+  configurePgTypeParsers();
+
+  const primaryPool = createPostgresPool(
+    connectionString,
+    pgSslConfig(connectionString),
+  );
+
+  try {
+    await assertPoolReachable(primaryPool);
+    return new PgClient(primaryPool);
+  } catch (error) {
+    await primaryPool.end().catch(() => {});
+
+    // Supabase pooler bisa memakai chain sertifikat yang ditolak Node di
+    // beberapa runtime. Jangan biarkan satu cert chain rusak menghentikan semua
+    // request; fallback hanya untuk host Supabase dan hanya pada error TLS
+    // verifikasi, dengan log eksplisit.
+    if (isSupabasePooler(config.databaseUrl) && isTlsVerificationError(error)) {
+      console.warn(
+        "[db] TLS verification failed for Supabase pooler; retrying with rejectUnauthorized=false. Set PGSSL_NO_VERIFY=true to make this explicit.",
+      );
+      const fallbackPool = createPostgresPool(connectionString, {
+        rejectUnauthorized: false,
+      });
+      try {
+        await assertPoolReachable(fallbackPool);
+        return new PgClient(fallbackPool);
+      } catch (fallbackError) {
+        await fallbackPool.end().catch(() => {});
+        throw fallbackError instanceof Error
+          ? fallbackError
+          : new Error(String(fallbackError));
+      }
+    }
+
+    throw error;
+  }
 }
 
 export function getDb(): Promise<DbClient> {

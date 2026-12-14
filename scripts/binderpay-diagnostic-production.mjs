@@ -243,13 +243,6 @@ function normalizeMode(raw, isProd) {
   return { mode: "disabled", recognized: false, empty: false };
 }
 
-function maskPartnerId(value) {
-  const trimmed = value.trim();
-  if (!trimmed) return "";
-  if (trimmed.length <= 4) return "****";
-  return `${trimmed.slice(0, 2)}****${trimmed.slice(-2)}`;
-}
-
 function printKey(label, key) {
   console.log(`  ${label}:`);
   console.log(`    present: ${key.present}`);
@@ -380,6 +373,24 @@ function main() {
         `Kunci public callback ${publicKey.bits}-bit; non-standar, tetapi dicocokkan dengan unduhan resmi BinderPay.`,
       );
     }
+
+    console.log("");
+    console.log("Cek di dashboard BinderPay:");
+    console.log(
+      `  1. Public key request yang harus terdaftar untuk partner ${partnerId} punya fingerprint ${privateFingerprint}. Jika dashboard menampilkan fingerprint lain, upload/ganti kunci tersebut.`,
+    );
+    console.log(
+      `  2. Fingerprint callback public key resmi: ${OFFICIAL_CALLBACK_FINGERPRINT}; terpasang: ${publicFingerprintValue ?? "-"}.`,
+    );
+    console.log(
+      "  3. Pastikan base URL production dan partner ID sama; jangan campur kunci sandbox/production.",
+    );
+    console.log(
+      "  4. Jika Vercel memakai *_PATH, hapus dan pakai *_PEM lengkap. Explicit PATH menang; PATH lama bisa memakai kunci salah.",
+    );
+    console.log(
+      "  5. Setelah deploy, cek log `[binderpay] snap request rejected`: bandingkan privateKeyFingerprint dengan dashboard.",
+    );
   }
 
   if (mode === "simulator" && baseUrl === PRODUCTION_BASE_URL) {
@@ -397,7 +408,7 @@ function main() {
   console.log(`Environment     : ${mode === "live" ? "Production" : mode === "simulator" ? "Simulator/local" : "Nonaktif"}`);
   console.log(`Base URL        : ${baseUrl || "(kosong)"}`);
   console.log(`Channel         : ${channelId || "(kosong)"}`);
-  console.log(`Partner ID      : ${maskPartnerId(partnerId) || "(kosong)"}`);
+  console.log(`Partner ID      : ${partnerId || "(kosong)"}`);
   console.log("");
   console.log("Variabel yang dipakai:");
   for (const name of [
@@ -464,6 +475,9 @@ function main() {
   console.log("No API request was sent. This is a configuration-only check.");
   console.log(
     "Production API/provider verification requires separate approval and must not create a transaction.",
+  );
+  console.log(
+    "Catatan: ini cek env/file yang dipakai proses ini. Vercel punya env terpisah; pastikan *_PEM lengkap di Vercel dan *_PATH tidak menunjuk kunci lama.",
   );
 
   process.exitCode = readyForLive ? 0 : 1;

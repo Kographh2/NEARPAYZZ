@@ -20,7 +20,10 @@ import {
 } from "@/server/config";
 import {
   buildSnapSignature,
+  fingerprintPrivateKey,
+  fingerprintPublicKey,
   verifySnapSignature,
+  wibIso,
 } from "@/server/providers/binderpay";
 
 function generateKeyPair(): {
@@ -284,6 +287,44 @@ describe("BinderPay signatures", () => {
         signature,
       }),
     ).toBe(false);
+  });
+
+  it("derives the same public fingerprint from private and public keys", () => {
+    expect(fingerprintPrivateKey(merchant.privateKey)).toBe(
+      fingerprintPublicKey(merchant.publicKey),
+    );
+    expect(fingerprintPrivateKey(merchant.privateKey)).not.toBe(
+      fingerprintPublicKey(callback.publicKey),
+    );
+  });
+
+  it("signs and verifies a WIB timestamp with +07:00", () => {
+    const body = JSON.stringify({
+      partnerReferenceNo: "WIB-TEST",
+      amount: { value: "25000.00", currency: "IDR" },
+      additionalInfo: { isStatic: false },
+    });
+    const timestamp = wibIso(new Date("2026-12-14T03:00:00.000Z"));
+    expect(timestamp).toBe("2026-12-14T10:00:00+07:00");
+
+    const signature = buildSnapSignature(
+      merchant.privateKey,
+      "POST",
+      "/v1.0/qr/qr-mpm-generate",
+      body,
+      timestamp,
+    );
+
+    expect(
+      verifySnapSignature({
+        publicKeyPem: merchant.publicKey,
+        method: "POST",
+        endpointPath: "/v1.0/qr/qr-mpm-generate",
+        rawBody: body,
+        timestamp,
+        signature,
+      }),
+    ).toBe(true);
   });
 
   it("rejects a tampered request body", () => {

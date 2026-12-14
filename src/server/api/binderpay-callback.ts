@@ -8,6 +8,7 @@ import {
   normalizeProviderAmount,
   validateBinderPayTimestamp,
   verifySnapSignature,
+  fingerprintPublicKey,
 } from "@/server/providers/binderpay";
 import { reconcileTransactionPayment } from "@/server/services/transactions";
 import { reconcileLicensePayment } from "@/server/services/licenses";
@@ -55,9 +56,32 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
   const externalId = request.headers.get("x-external-id") ?? "";
   const simulatorBypass = config.binderpay.mode === "simulator";
 
+  const logRejection = (
+    code: string,
+    message: string,
+    extra: Record<string, unknown> = {},
+  ) => {
+    console.error("[binderpay] callback rejected", {
+      code,
+      message,
+      endpoint: config.binderpay.callbackPath,
+      partnerId: config.binderpay.partnerId,
+      externalId,
+      timestamp,
+      bodySha256: sha256Hex(rawBody),
+      callbackKeyFingerprint: config.binderpay.publicKeyPem
+        ? fingerprintPublicKey(config.binderpay.publicKeyPem)
+        : null,
+      ...extra,
+    });
+  };
+
   let signatureValid = false;
   if (!simulatorBypass) {
     if (!timestamp || !signature || !partnerId || !externalId) {
+      logRejection("MISSING_HEADERS", "Header callback wajib ada.", {
+        providedPartnerId: partnerId,
+      });
       return errorResponse(
         400,
         "INVALID_CALLBACK",
@@ -65,12 +89,29 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
       );
     }
     if (!config.binderpay.partnerId || partnerId !== config.binderpay.partnerId) {
+      logRejection("INVALID_PARTNER", "Partner ID tidak dikenal.", {
+        providedPartnerId: partnerId,
+      });
       return errorResponse(401, "INVALID_PARTNER", "Partner ID tidak dikenal.");
     }
     if (
       !config.binderpay.publicKeyPem ||
       !config.binderpay.publicKeyInfo.valid
     ) {
+      logRejection(
+        config.binderpay.publicKeyPem
+          ? "CALLBACK_KEY_INVALID"
+          : "CALLBACK_KEY_MISSING",
+        config.binderpay.publicKeyPem
+          ? "Kunci public callback BinderPay tidak valid di server."
+          : "Public key BinderPay belum dikonfigurasi di server.",
+        {
+          publicKeySource: config.binderpay.publicKeyInfo.source,
+          publicKeyPath: config.binderpay.publicKeyInfo.path,
+          publicKeyBits: config.binderpay.publicKeyInfo.bits,
+          publicKeyError: config.binderpay.publicKeyInfo.error,
+        },
+      );
       return errorResponse(
         503,
         config.binderpay.publicKeyPem
@@ -82,6 +123,7 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
       );
     }
     if (!validateBinderPayTimestamp(timestamp)) {
+      logRejection("STALE_CALLBACK", "Timestamp callback di luar toleransi.");
       return errorResponse(401, "STALE_CALLBACK", "Timestamp callback di luar toleransi.");
     }
     signatureValid = verifySnapSignature({
@@ -93,6 +135,9 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
       signature,
     });
     if (!signatureValid) {
+      logRejection("INVALID_SIGNATURE", "Signature callback tidak valid.", {
+        signatureSha256: sha256Hex(signature),
+      });
       return errorResponse(401, "INVALID_SIGNATURE", "Signature callback tidak valid.");
     }
   }
@@ -101,11 +146,18 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
   try {
     parsedBody = JSON.parse(rawBody);
   } catch {
+    logRejection("INVALID_JSON", "Body callback bukan JSON valid.");
     return errorResponse(400, "INVALID_JSON", "Body callback bukan JSON valid.");
   }
 
   const parsed = callbackSchema.safeParse(parsedBody);
   if (!parsed.success) {
+    logRejection("INVALID_CALLBACK_SHAPE", "Struktur callback tidak dikenali.", {
+      issues: parsed.error.issues.map((issue) => ({
+        path: issue.path.join("."),
+        code: issue.code,
+      })),
+    });
     return errorResponse(400, "INVALID_CALLBACK", "Struktur callback tidak dikenali.");
   }
   const callback = parsed.data;
@@ -119,6 +171,10 @@ export async function handleBinderPayCallback(request: Request): Promise<NextRes
       ? callback.latestTransactionStatus
       : (callback.latestTransactionStatus?.code ?? "");
   if (!reference || !statusRaw) {
+    logRejection("MISSING_REFERENCE_OR_STATUS", "Reference atau status transaksi tidak ditemukan pada callback.", {
+      hasReference: Boolean(reference),
+      hasStatus: Boolean(statusRaw),
+    });
     return errorResponse(
       400,
       "INVALID_CALLBACK",

@@ -1,4 +1,9 @@
-import { createSign, createVerify } from "node:crypto";
+import {
+  createHash,
+  createPublicKey,
+  createSign,
+  createVerify,
+} from "node:crypto";
 import QRCode from "qrcode";
 import { sha256Hex } from "@/server/crypto";
 import { config, requireBinderPayConfig } from "@/server/config";
@@ -103,6 +108,27 @@ export function verifySnapSignature(input: {
   }
 }
 
+export function fingerprintPublicKey(publicKeyPem: string): string | null {
+  try {
+    const der = createPublicKey(publicKeyPem).export({
+      type: "spki",
+      format: "der",
+    });
+    return createHash("sha256").update(der).digest("hex");
+  } catch {
+    return null;
+  }
+}
+
+export function fingerprintPrivateKey(privateKeyPem: string): string | null {
+  try {
+    // createPublicKey accepts a private PEM and extracts the public half.
+    return fingerprintPublicKey(privateKeyPem);
+  } catch {
+    return null;
+  }
+}
+
 export function isAllowedBinderPayQrUrl(rawUrl: string): boolean {
   try {
     const url = new URL(rawUrl);
@@ -173,16 +199,83 @@ async function snapRequest(
   payload: unknown,
   externalId: string,
 ): Promise<Record<string, unknown>> {
-  const { partnerId, privateKeyPem } = requiredLiveCredentials();
+  let credentials: { partnerId: string; privateKeyPem: string };
+  try {
+    credentials = requiredLiveCredentials();
+  } catch (error) {
+    console.error("[binderpay] live config not ready", {
+      mode: config.binderpay.mode,
+      baseUrl: config.binderpay.baseUrl,
+      partnerId: config.binderpay.partnerId,
+      privateKeySource: config.binderpay.privateKeyInfo.source,
+      privateKeyPath: config.binderpay.privateKeyInfo.path,
+      publicKeySource: config.binderpay.publicKeyInfo.source,
+      publicKeyPath: config.binderpay.publicKeyInfo.path,
+      reasons: config.binderpay.reasons,
+      warnings: config.binderpay.warnings,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw error;
+  }
+  const { partnerId, privateKeyPem } = credentials;
   const body = JSON.stringify(payload);
   const timestamp = wibIso();
-  const signature = buildSnapSignature(
-    privateKeyPem,
-    "POST",
-    endpointPath,
-    body,
+  const baseLog = {
+    event: "binderpay.snap_request",
+    endpoint: endpointPath,
+    partnerId,
+    baseUrl: config.binderpay.baseUrl,
+    mode: config.binderpay.mode,
+    externalId,
     timestamp,
-  );
+    bodySha256: sha256Hex(body),
+    privateKeyFingerprint: fingerprintPrivateKey(privateKeyPem),
+    callbackKeyFingerprint: config.binderpay.publicKeyPem
+      ? fingerprintPublicKey(config.binderpay.publicKeyPem)
+      : null,
+    privateKeySource: config.binderpay.privateKeyInfo.source,
+    publicKeySource: config.binderpay.publicKeyInfo.source,
+    channelId: config.binderpay.channelId,
+  };
+  let signature: string;
+  try {
+    signature = buildSnapSignature(
+      privateKeyPem,
+      "POST",
+      endpointPath,
+      body,
+      timestamp,
+    );
+  } catch (error) {
+    console.error("[binderpay] snap signature failed", {
+      ...baseLog,
+      error: error instanceof Error ? error.message : String(error),
+    });
+    throw new ProviderError(
+      "PROVIDER_CONFIG_INVALID",
+      "Kunci private BinderPay tidak valid di server. Cek konfigurasi Vercel.",
+    );
+  }
+  const selfCheck = verifySnapSignature({
+    publicKeyPem: privateKeyPem,
+    method: "POST",
+    endpointPath,
+    rawBody: body,
+    timestamp,
+    signature,
+  });
+  if (!selfCheck) {
+    console.error("[binderpay] snap signature self-check failed", baseLog);
+    throw new ProviderError(
+      "PROVIDER_CONFIG_INVALID",
+      "Kunci private BinderPay tidak valid di server. Cek konfigurasi Vercel.",
+    );
+  }
+  const requestLog = {
+    ...baseLog,
+    signatureSha256: sha256Hex(signature),
+  };
+  console.info("[binderpay] snap request", requestLog);
 
   let response: Response;
   try {
@@ -199,7 +292,11 @@ async function snapRequest(
       body,
       signal: AbortSignal.timeout(15_000),
     });
-  } catch {
+  } catch (error) {
+    console.error("[binderpay] snap request transport error", {
+      ...requestLog,
+      error: error instanceof Error ? error.message : String(error),
+    });
     throw new ProviderError(
       "PROVIDER_UNREACHABLE",
       "Tidak dapat menghubungi BinderPay. Coba lagi.",
@@ -223,6 +320,17 @@ async function snapRequest(
       typeof parsed.responseMessage === "string"
         ? parsed.responseMessage
         : "Permintaan ke BinderPay ditolak.";
+    console.error("[binderpay] snap request rejected", {
+      ...requestLog,
+      httpStatus: response.status,
+      responseCode,
+      responseMessage: providerMessage,
+      ...(responseCode === "4014700" || /invalid signature/i.test(providerMessage)
+        ? {
+            hint: "Bandingkan privateKeyFingerprint dengan public key yang terdaftar di dashboard BinderPay untuk partner ini; pastikan base URL production, partner ID sama, dan tidak ada PATH lama.",
+          }
+        : {}),
+    });
     throw new ProviderError(
       "PROVIDER_REJECTED",
       responseCode ? `${responseCode}: ${providerMessage}` : providerMessage,

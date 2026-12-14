@@ -194,3 +194,19 @@ Key mapping in this repo:
 - `scripts/binderpay-diagnostic.mjs` is sandbox-only and refuses a production base URL. Do not use it to conclude that production is misconfigured.
 
 Production readiness requires all live reasons to be empty. A 1023-bit callback key is accepted but flagged as a warning because it is nonstandard; verify with BinderPay.
+
+## Debugging 4014700 Invalid signature
+
+The app logs request metadata before sending and the provider response on rejection:
+
+- `[binderpay] snap request`: endpoint, partner ID, base URL, mode, external ID, timestamp, body SHA-256, private/callback key fingerprints, key sources, channel, and signature SHA-256.
+- `[binderpay] snap request rejected`: HTTP status, `responseCode`, `responseMessage`, and a hint for `4014700`.
+
+If the log is absent, the request is not reaching the deployed app (stale build, wrong domain/route, or an older deployment). If it is present:
+
+1. `privateKeyFingerprint` must equal the public key registered at BinderPay for the partner/project. For the current key that is `36b9fc37ccd51a5cff2cbf03ae63e2ebb1ff683a9873daae48617f05f59b7602`. The callback key is `0bf155373586f65fd31fa50c35e9f47a159d97b997e786e9585d39d6608f7be7`; do not register or use the callback key for request signing.
+2. If `privateKeySource` is `path`, the deployment is using a file/PATH. Vercel should use `_PEM` with a full PEM and remove stale `_PATH` values; an explicit PATH wins and can sign with an old key.
+3. Check base URL, partner ID, and channel are production/QRIS and not sandbox values.
+4. If the fingerprint matches but BinderPay still returns 4014700, ask BinderPay support to confirm the registered key fingerprint, partner/project, and IP allowlist. The sandbox evidence with the official library also returned 4014700, so key/project/IP is more likely than app signing.
+
+`node scripts/binderpay-diagnostic-production.mjs` prints fingerprints and a dashboard checklist without calling the API. Local `.env` may use `_PATH` to `private_key.pem`/`binderpay-public.pem`; Vercel should use `_PEM` with full PEM values (or ensure the files are deployed).

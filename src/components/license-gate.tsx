@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BadgeCheck, LockKeyhole } from "lucide-react";
+import { BadgeCheck, LockKeyhole, ShieldCheck } from "lucide-react";
 import type { LicenseState } from "@/server/services/licenses";
 
 export function LicenseGate({
@@ -34,6 +34,10 @@ export function LicenseGate({
           Lihat paket lisensi
         </Link>
       )}
+      <p className="mt-4 inline-flex items-center gap-1.5 text-[11px] text-zinc-500">
+        <ShieldCheck className="h-3.5 w-3.5 text-[#A855F7]" aria-hidden="true" />
+        Pembayaran lisensi diproses oleh BinderPay.
+      </p>
     </div>
   );
 }

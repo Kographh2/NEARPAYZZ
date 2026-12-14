@@ -2,6 +2,7 @@ import { ReceiptText } from "lucide-react";
 import { requireAdminAssured } from "@/server/auth";
 import { listAdminLicenseOrders } from "@/server/services/admin";
 import { PageHeader } from "@/components/page-header";
+import { BinderPayBadge } from "@/components/payment-provider";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import {
@@ -24,7 +25,8 @@ export default async function AdminPaymentsPage() {
       <PageHeader
         eyebrow="Super Admin"
         title="Pembayaran lisensi"
-        description="Riwayat order lisensi dari web dan Telegram. Status paid hanya berasal dari verifikasi provider."
+        description="Riwayat order lisensi dari web dan Telegram. Pembayaran QRIS diproses BinderPay; status paid hanya berasal dari verifikasi provider."
+        action={<BinderPayBadge />}
       />
 
       <div className="grid gap-4 sm:grid-cols-3">

@@ -16,6 +16,7 @@ export const metadata = { title: "Dokumentasi API" };
 
 const SECTIONS = [
   { id: "auth", label: "Autentikasi" },
+  { id: "provider", label: "Provider QRIS" },
   { id: "transactions", label: "Membuat QRIS" },
   { id: "status", label: "Cek status" },
   { id: "errors", label: "Error & idempotency" },
@@ -77,6 +78,10 @@ export default async function DocsPage() {
             <div className="mt-4 flex flex-wrap gap-2 text-[11px] text-zinc-500">
               <span className="badge border-white/10 bg-white/5">Base URL {config.apiUrl}</span>
               <span className="badge border-white/10 bg-white/5">JSON</span>
+              <span className="badge border-[#6C3BFF]/30 bg-[#6C3BFF]/10 text-[#D8B4FE]">
+                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                QRIS via BinderPay
+              </span>
               <span className="badge border-emerald-500/20 bg-emerald-500/10 text-emerald-200">
                 {config.binderpay.mode === "simulator"
                 ? "Mode simulator (dev)"
@@ -103,12 +108,49 @@ Content-Type: application/json`}</pre>
             </p>
           </section>
 
+          <section id="provider" className="scroll-mt-8 space-y-3">
+            <SectionTitle icon={ShieldCheck} title="Provider QRIS" />
+            <p className="text-sm leading-relaxed text-zinc-400">
+              NearPay memakai <strong className="text-white">BinderPay</strong> sebagai
+              penyedia QRIS. Permintaan generate, query, dan cancel dikirim dari server
+              NearPay ke BinderPay; API key dan kredensial provider tidak pernah
+              dikirim ke browser.
+            </p>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {[
+                {
+                  title: "QRIS dinamis",
+                  text: "Nominal dan masa berlaku dibuat server-side sesuai transaksi.",
+                },
+                {
+                  title: "Callback tervalidasi",
+                  text: "Signature callback BinderPay diverifikasi dengan raw body dan timestamp.",
+                },
+                {
+                  title: "Status server-side",
+                  text: "Status lunas hanya berasal dari callback atau query provider.",
+                },
+              ].map((item) => (
+                <div
+                  key={item.title}
+                  className="rounded-md border border-white/[0.07] bg-white/[0.02] p-3"
+                >
+                  <p className="text-sm font-semibold text-white">{item.title}</p>
+                  <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+                    {item.text}
+                  </p>
+                </div>
+              ))}
+            </div>
+          </section>
+
           <section id="transactions" className="scroll-mt-8 space-y-3">
             <SectionTitle icon={Zap} title="Membuat QRIS" />
             <p className="text-sm leading-relaxed text-zinc-400">
               <code>POST /v1/qris/create</code>. Wajib menyertakan{" "}
               <code>Idempotency-Key</code>. External ID harus unik per project; request
               dengan external ID yang sama mengembalikan transaksi yang sudah ada.
+              QRIS dibuat melalui BinderPay dan statusnya diverifikasi server-side.
             </p>
             <pre className="code-block">{`curl -X POST ${config.apiUrl}/v1/qris/create \\
   -H "Authorization: Bearer $NEARPAY_API_KEY" \\
@@ -184,7 +226,7 @@ Content-Type: application/json`}</pre>
                     ["IDEMPOTENCY_CONFLICT", "409", "Key dipakai dengan payload berbeda."],
                     ["INVALID_STATE", "409", "Aksi tidak valid untuk status transaksi."],
                     ["RATE_LIMITED", "429", "Terlalu banyak request."],
-                    ["PROVIDER_ERROR", "502", "Provider QRIS gagal diproses."],
+                    ["PROVIDER_ERROR", "502", "BinderPay sebagai provider QRIS gagal diproses."],
                   ].map(([code, http, meaning]) => (
                     <tr key={code}>
                       <td className="font-mono text-xs">{code}</td>
@@ -261,7 +303,7 @@ res.status(200).end();`}</pre>
 
           <footer className="border-t border-white/[0.07] pt-6 text-xs text-zinc-600">
             <p>
-              Butuh bantuan?{" "}
+              QRIS diproses oleh BinderPay. Butuh bantuan?{" "}
               <Link href={user ? "/support" : "/login"} className="link">
                 Hubungi dukungan NearPay
               </Link>

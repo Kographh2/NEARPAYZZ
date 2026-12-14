@@ -430,6 +430,9 @@ describe("BinderPay singleton configuration", () => {
     expect(mod.isPaymentProviderConfigured()).toBe(true);
     expect(mod.getBinderPayConfig().readyForLive).toBe(true);
     expect(mod.getBinderPayConfig().partnerId).toBe("BP****23");
+    expect(mod.getBinderPayConfig().requestKeyFingerprint).toBe(
+      fingerprintPrivateKey(merchant.privateKey),
+    );
     expect(JSON.stringify(mod.getBinderPayConfig())).not.toContain(
       "BEGIN PRIVATE KEY",
     );

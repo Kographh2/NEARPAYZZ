@@ -90,10 +90,11 @@ Important: the docs' example response shows returned `amount.value` can differ f
 ## QR image rendering
 - Prefer the provider's documented `qrUrl` as the image source after validating HTTPS and allowed provider host.
 - `qrContent` is QR payload text, not an image URL.
+- If `qrUrl` is absent or fails host validation, `src/server/qris-display.ts` renders `qrContent` locally as a PNG data URL. The payload is used exactly as returned by the provider, never rebuilt from guessed transaction fields.
 - Do not invent a QR image URL or generate a QR payload from guessed fields.
 - Display payment details as normal text and include `Cek Pembayaran`.
 - Button calls backend query; never mark paid from the click.
-- If qrUrl cannot be loaded, show retry/support state and keep query available.
+- If neither a validated `qrUrl` nor a renderable `qrContent` is available, show a retry/support state and keep query available.
 
 ## Query QRIS
 `POST /v1.0/qr/qr-mpm-query`
@@ -210,3 +211,44 @@ If the log is absent, the request is not reaching the deployed app (stale build,
 4. If the fingerprint matches but BinderPay still returns 4014700, ask BinderPay support to confirm the registered key fingerprint, partner/project, and IP allowlist. The sandbox evidence with the official library also returned 4014700, so key/project/IP is more likely than app signing.
 
 `node scripts/binderpay-diagnostic-production.mjs` prints fingerprints and a dashboard checklist without calling the API. Local `.env` may use `_PATH` to `private_key.pem`/`binderpay-public.pem`; Vercel should use `_PEM` with full PEM values (or ensure the files are deployed).
+
+## Production 4014700 / 4015100 diagnosis (2026-12-14)
+
+Production partner `BP312613` rejected both generate (`4014700`) and a read-only
+query (`4015100`) with `Invalid signature`. Evidence collected:
+
+- The official `binderpay-nodejs@1.0.0` SDK produces the exact same
+  string-to-sign, timestamp, headers, and RSA-SHA256 signature as this app, and
+  it was rejected with the same `4015100` response using the same key.
+- A random/invalid signature receives the same rejection. Changing the
+  timestamp (`+07:00`, `Z`, milliseconds), body hash encoding, method case, and
+  endpoint path format did not change the result.
+- Therefore the signing implementation matches BinderPay's documented and
+  official implementation. The remaining cause is key/account state, not code:
+  the public half of the private key deployed to the server is not the public
+  key registered for the production partner/project (or the request is blocked
+  by an IP allowlist).
+
+Do not "fix" this by changing the SNAP algorithm, adding a signature fallback,
+or disabling verification. Do this instead:
+
+1. Run `npm run binderpay:public-key` in the environment that serves production
+   (use the same `BINDERPAY_PRIVATE_KEY_PEM` as Vercel). It prints the derived
+   public key PEM and its SHA-256 SPKI fingerprint; it never prints the private
+   key.
+2. In the BinderPay dashboard, open the production project/partner and compare
+   the registered request public key fingerprint with the printed fingerprint.
+   If different, upload the printed public key (not `binderpay-public.pem`,
+   which is BinderPay's callback key).
+3. Run `npm run binderpay:check`. This sends one **read-only** QRIS query with a
+   dummy reference; it does not create a transaction. A `4014700`/`4015100`/`4017700`
+   result still means the key is not registered for this partner/project.
+   Any other provider response means the signature was accepted.
+4. If the fingerprint already matches but BinderPay still rejects, ask BinderPay
+   support to confirm the project/partner mapping and IP allowlist for the
+   production server.
+
+Admin/project dashboard now also shows the active `Request key fingerprint`
+(SHA-256 SPKI) so production and local environments can be compared without
+reading server logs. The fingerprint is derived metadata and is safe to display;
+never expose or upload the private key.

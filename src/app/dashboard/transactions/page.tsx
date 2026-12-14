@@ -16,6 +16,7 @@ import {
 import { LicenseGate } from "@/components/license-gate";
 import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
+import { BinderPayBadge } from "@/components/payment-provider";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { createTransactionAction } from "./actions";
@@ -99,13 +100,16 @@ export default async function TransactionsPage({
           </div>
 
           <section className="card p-5">
-            <div className="flex items-center gap-2">
-              <CircleDollarSign className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
-              <h2 className="text-sm font-semibold text-white">Buat QRIS uji</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CircleDollarSign className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
+                <h2 className="text-sm font-semibold text-white">Buat QRIS uji</h2>
+              </div>
+              <BinderPayBadge />
             </div>
             <p className="mt-1 text-xs text-zinc-500">
-              Ini membuat transaksi pada project {project.name}. Biaya platform Rp100
-              dicatat otomatis saat pembayaran berhasil.
+              Ini membuat transaksi QRIS pada project {project.name} melalui BinderPay.
+              Biaya platform Rp100 dicatat otomatis saat pembayaran berhasil.
             </p>
             <ActionForm
               action={createTransactionAction}

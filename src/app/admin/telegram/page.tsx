@@ -1,4 +1,4 @@
-import { Bot, Megaphone, Radio, Send, Webhook } from "lucide-react";
+import { Bot, Megaphone, Radio, RefreshCw, Send, Webhook } from "lucide-react";
 import { requireAdminAssured } from "@/server/auth";
 import { config } from "@/server/config";
 import {
@@ -7,6 +7,7 @@ import {
   listBroadcasts,
   listTelegramGroups,
   getBotOutbox,
+  reconcileBroadcastStatuses,
 } from "@/server/services/telegram";
 import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
@@ -19,12 +20,16 @@ import {
   saveBotSettingsAction,
   toggleTelegramGroupAction,
 } from "../actions";
-import { setTelegramWebhookAction } from "./actions";
+import {
+  processTelegramQueueAction,
+  setTelegramWebhookAction,
+} from "./actions";
 
 export const metadata = { title: "Telegram" };
 
 export default async function AdminTelegramPage() {
   await requireAdminAssured();
+  await reconcileBroadcastStatuses();
   const welcome = await getBotSetting("welcome_text");
   const help = await getBotSetting("help_text");
   const groups = await listTelegramGroups();
@@ -189,7 +194,7 @@ export default async function AdminTelegramPage() {
                 id="purpose"
                 name="purpose"
                 type="text"
-                placeholder="Contoh: notifikasi pembayaran"
+                placeholder="Notifikasi pembayaran"
                 className="input"
               />
             </div>
@@ -240,12 +245,13 @@ export default async function AdminTelegramPage() {
       <section className="card p-5">
         <h2 className="text-sm font-semibold text-white">Broadcast</h2>
         <p className="mt-1 text-xs text-zinc-500">
-          Pesan masuk antrean outbox dan diproses oleh cron. Hanya untuk user yang sudah
-          menghubungkan Telegram.
+          Pesan langsung diproses setelah dibuat. Sisa antrean diproses otomatis
+          oleh cron; gunakan tombol di bawah jika ada pesan yang masih menunggu.
+          Hanya untuk user yang sudah menghubungkan Telegram.
         </p>
         <ActionForm
           action={broadcastAction}
-          submitLabel="Masukkan ke antrean"
+          submitLabel="Kirim broadcast"
           pendingLabel="Mengirim..."
           buttonClassName="btn-primary"
           className="mt-4"
@@ -267,6 +273,23 @@ export default async function AdminTelegramPage() {
           </div>
         </ActionForm>
 
+        <div className="mt-4 border-t border-white/[0.07] pt-4">
+          <p className="text-xs text-zinc-400">
+            Proses antrean manual
+          </p>
+          <p className="mt-1 text-[11px] leading-relaxed text-zinc-500">
+            Memproses pesan keluar yang masih berstatus dalam antrean, termasuk
+            notifikasi lisensi yang tertunda.
+          </p>
+          <ActionForm
+            action={processTelegramQueueAction}
+            submitLabel="Proses antrean sekarang"
+            pendingLabel="Memproses..."
+            buttonClassName="btn-secondary"
+            icon={<RefreshCw className="h-4 w-4" aria-hidden="true" />}
+          />
+        </div>
+
         <div className="mt-5 border-t border-white/[0.07] pt-4">
           {broadcasts.length === 0 ? (
             <p className="text-sm text-zinc-500">Belum ada broadcast.</p>
@@ -285,6 +308,13 @@ export default async function AdminTelegramPage() {
                   </div>
                   <p className="mt-1.5 line-clamp-3 text-xs leading-relaxed text-zinc-300">
                     {item.message}
+                  </p>
+                  <p className="mt-1.5 text-[11px] text-zinc-500">
+                    {item.total === 0
+                      ? "Tidak ada penerima"
+                      : `${item.sent}/${item.total} terkirim`}
+                    {item.failed > 0 ? ` · ${item.failed} gagal` : ""}
+                    {item.queued > 0 ? ` · ${item.queued} dalam antrean` : ""}
                   </p>
                 </li>
               ))}

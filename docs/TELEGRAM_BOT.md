@@ -43,6 +43,9 @@ Do not rely on a manually typed Telegram username; bind by immutable Telegram nu
 - Configure welcome/help copy.
 - Manage allowlisted notification groups.
 - Broadcast composer with preview, audience selection, confirmation, rate limit, audit log.
+- Broadcast delivery starts immediately after creation: the first batch is sent in-request and the rest continues in the background or on the next cron tick.
+- "Proses antrean sekarang" drains pending outbox messages manually when cron is delayed.
+- Broadcast status is reconciled from its outbox messages (`sending` → `completed`/`failed`), so a finished broadcast never stays "Dalam antrean".
 - View linked-user count and message delivery logs.
 - Rotate bot token and webhook secret.
 - Manage announcement templates.

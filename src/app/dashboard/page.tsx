@@ -5,8 +5,10 @@ import {
   BadgeCheck,
   Boxes,
   KeyRound,
+  LifeBuoy,
   LockKeyhole,
   Plus,
+  ShieldCheck,
   Wallet,
   Webhook,
 } from "lucide-react";
@@ -14,8 +16,6 @@ import { requireUser } from "@/server/auth";
 import {
   getLicenseState,
   getPendingLicenseOrder,
-  type LicenseOrder,
-  type LicenseState,
 } from "@/server/services/licenses";
 import { getUserProject, listApiKeys, getApiUsage } from "@/server/services/projects";
 import { getWalletBalance, listWalletLedger } from "@/server/services/wallet";
@@ -27,7 +27,6 @@ import { PageHeader } from "@/components/page-header";
 import { StatCard } from "@/components/stat-card";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
-import { Alert } from "@/components/alert";
 import { formatDateTime, formatIDR } from "@/shared";
 
 export const metadata = { title: "Ringkasan" };
@@ -65,59 +64,33 @@ export default async function DashboardPage() {
         }
       />
 
-      <LicenseBanner license={license} pendingOrder={pendingOrder} />
-
       {license.locked ? (
-        <div className="relative">
-          <div className="locked-preview space-y-6" aria-hidden="true">
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-              {[
-                "Saldo wallet",
-                "Transaksi hari ini",
-                "Transaksi bulan ini",
-                "API request hari ini",
-              ].map((label) => (
-                <div key={label} className="card p-5">
-                  <p className="text-xs uppercase tracking-wider text-zinc-500">
-                    {label}
-                  </p>
-                  <div className="mt-3 h-7 w-24 rounded bg-white/10" />
-                  <div className="mt-2 h-3 w-32 rounded bg-white/5" />
-                </div>
-              ))}
-            </div>
-            <div className="card p-5">
-              <div className="h-4 w-40 rounded bg-white/10" />
-              <div className="mt-5 space-y-3">
-                {[1, 2, 3].map((row) => (
-                  <div key={row} className="flex items-center justify-between gap-4">
-                    <div className="h-3.5 w-48 rounded bg-white/[0.07]" />
-                    <div className="h-3.5 w-20 rounded bg-white/[0.07]" />
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="absolute inset-0 flex items-center justify-center p-4">
-            <div className="card-raised w-full max-w-md p-6 text-center shadow-2xl shadow-black/40">
-              <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-md border border-[#6C3BFF]/30 bg-[#6C3BFF]/10 text-[#C4B5FD]">
-                <LockKeyhole className="h-5 w-5" aria-hidden="true" />
-              </span>
-              <h2 className="mt-4 text-lg font-bold text-white">Dashboard terkunci</h2>
-              <p className="mt-2 text-sm leading-relaxed text-zinc-400">
-                {license.reason === "suspended"
-                  ? "Lisensi akun sedang ditangguhkan. Hubungi dukungan NearPay untuk informasi lebih lanjut."
-                  : license.reason === "revoked"
-                    ? "Lisensi akun telah dicabut. Hubungi dukungan NearPay jika kamu membutuhkan klarifikasi."
-                    : "Aktifkan lisensi untuk membuka transaksi, wallet, API key, dan webhook developer."}
-              </p>
+        <section className="card overflow-hidden">
+          <div className="hero-glow px-6 py-10 text-center sm:px-10">
+            <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-md border border-[#6C3BFF]/30 bg-[#6C3BFF]/10 text-[#C4B5FD]">
+              <LockKeyhole className="h-5 w-5" aria-hidden="true" />
+            </span>
+            <h2 className="mt-4 text-xl font-bold text-white">
+              {license.reason === "suspended"
+                ? "Akses dashboard ditangguhkan"
+                : license.reason === "revoked"
+                  ? "Lisensi kamu telah dicabut"
+                  : "Dashboard terkunci"}
+            </h2>
+            <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-zinc-400">
+              {license.reason === "suspended"
+                ? "Lisensi akun sedang ditangguhkan. Hubungi dukungan NearPay untuk informasi lebih lanjut."
+                : license.reason === "revoked"
+                  ? "Lisensi akun telah dicabut. Hubungi dukungan NearPay jika kamu membutuhkan klarifikasi."
+                  : "Aktifkan lisensi untuk membuka transaksi QRIS, wallet, API key, dan webhook developer."}
+            </p>
+            <div className="mt-6 flex flex-col items-center justify-center gap-3 sm:flex-row">
               {license.reason === "suspended" || license.reason === "revoked" ? (
-                <Link href="/support" className="btn-secondary mt-5 w-full">
+                <Link href="/support" className="btn-secondary">
                   Hubungi dukungan
                 </Link>
               ) : (
-                <Link href="/price" className="btn-primary mt-5 w-full">
+                <Link href="/price" className="btn-primary">
                   <BadgeCheck className="h-4 w-4" aria-hidden="true" />
                   Lihat paket lisensi
                 </Link>
@@ -125,14 +98,50 @@ export default async function DashboardPage() {
               {pendingOrder ? (
                 <Link
                   href={`/checkout/${pendingOrder.id}`}
-                  className="mt-3 inline-flex text-xs font-medium text-zinc-400 underline-offset-4 hover:text-white hover:underline"
+                  className="btn-secondary"
                 >
                   Lanjutkan pembayaran {pendingOrder.order_code}
                 </Link>
               ) : null}
             </div>
+            <p className="mt-5 inline-flex items-center gap-1.5 text-xs text-zinc-500">
+              <ShieldCheck className="h-3.5 w-3.5 text-[#A855F7]" aria-hidden="true" />
+              Pembayaran QRIS dan lisensi diproses oleh BinderPay.
+            </p>
           </div>
-        </div>
+          <div className="grid gap-4 border-t border-white/[0.07] p-6 sm:grid-cols-2 xl:grid-cols-4">
+            {[
+              {
+                icon: ArrowLeftRight,
+                title: "Transaksi QRIS",
+                text: "Buat QRIS dinamis lewat API atau dashboard dan pantau statusnya.",
+              },
+              {
+                icon: Wallet,
+                title: "Wallet & settlement",
+                text: "Settlement masuk ke ledger, fee platform tercatat transparan.",
+              },
+              {
+                icon: KeyRound,
+                title: "API key & webhook",
+                text: "Kelola kredensial server dan event pembayaran untuk aplikasi kamu.",
+              },
+              {
+                icon: LifeBuoy,
+                title: "Dukungan NearPay",
+                text: "Tim NearPay siap membantu lewat dashboard atau WhatsApp.",
+              },
+            ].map((feature) => (
+              <div key={feature.title} className="rounded-md border border-white/[0.07] bg-white/[0.02] p-4">
+                <feature.icon className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
+                <p className="mt-3 text-sm font-semibold text-white">{feature.title}</p>
+                <p className="mt-1 text-xs leading-relaxed text-zinc-500">
+                  {feature.text}
+                </p>
+              </div>
+            ))}
+          </div>
+        </section>
       ) : (
         <>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -293,47 +302,6 @@ export default async function DashboardPage() {
         </>
       )}
     </div>
-  );
-}
-
-function LicenseBanner({
-  license,
-  pendingOrder,
-}: {
-  license: LicenseState;
-  pendingOrder: LicenseOrder | null;
-}) {
-  if (!license.locked) return null;
-  if (license.reason === "suspended" || license.reason === "revoked") {
-    return (
-      <Alert variant="danger" title="Akses lisensi tidak aktif">
-        {license.reason === "suspended"
-          ? "Lisensi kamu sedang ditangguhkan oleh admin."
-          : "Lisensi kamu telah dicabut oleh admin."}{" "}
-        Hubungi dukungan NearPay untuk proses banding.
-      </Alert>
-    );
-  }
-  return (
-    <Alert variant="warning" title="Lisensi diperlukan">
-      {pendingOrder ? (
-        <>
-          Kamu memiliki order pembayaran yang belum selesai.{" "}
-          <Link href={`/checkout/${pendingOrder.id}`} className="link">
-            Selesaikan pembayaran
-          </Link>
-          .
-        </>
-      ) : (
-        <>
-          Aktifkan lisensi untuk membuka seluruh fitur dashboard.{" "}
-          <Link href="/price" className="link">
-            Lihat paket
-          </Link>
-          .
-        </>
-      )}
-    </Alert>
   );
 }
 

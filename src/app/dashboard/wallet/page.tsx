@@ -228,7 +228,7 @@ export default async function WalletPage({
                     type="text"
                     required
                     maxLength={60}
-                    placeholder="Contoh: BCA"
+                    placeholder="BCA"
                     className="input"
                   />
                 </div>

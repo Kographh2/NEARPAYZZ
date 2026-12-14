@@ -11,7 +11,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "seed": "tsx scripts/seed.ts",
-    "db:migrate": "tsx scripts/migrate.ts"
+    "db:migrate": "tsx scripts/migrate.ts",
+    "binderpay:public-key": "tsx scripts/binderpay-public-key.ts",
+    "binderpay:check": "tsx scripts/binderpay-signature-check.ts"
   },
   "dependencies": {
     "lucide-react": "^1.88.0",

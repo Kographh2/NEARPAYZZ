@@ -46,7 +46,7 @@ export default async function AdminLicensesPage() {
                 name="email"
                 type="email"
                 required
-                placeholder="user@example.com"
+                placeholder="nama@email.com"
                 className="input"
               />
             </div>
@@ -73,7 +73,7 @@ export default async function AdminLicensesPage() {
                 type="text"
                 required
                 minLength={3}
-                placeholder="Contoh: kompensasi gangguan"
+                placeholder="Kompensasi gangguan"
                 className="input"
               />
             </div>

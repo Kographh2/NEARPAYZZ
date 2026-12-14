@@ -4,6 +4,10 @@ import { revalidatePath } from "next/cache";
 import { getRequestMeta, requireAdminAssured } from "@/server/auth";
 import { recordAudit } from "@/server/audit";
 import { config } from "@/server/config";
+import {
+  countQueuedTelegramMessages,
+  processTelegramMessages,
+} from "@/server/services/telegram";
 import type { ActionResult } from "@/lib/action-result";
 
 export async function setTelegramWebhookAction(
@@ -84,4 +88,53 @@ export async function setTelegramWebhookAction(
   });
   revalidatePath("/admin/telegram");
   return { ok: true, message: `Webhook Telegram aktif: ${webhookUrl}` };
+}
+
+export async function processTelegramQueueAction(
+  _prev: ActionResult,
+  _formData: FormData,
+): Promise<ActionResult> {
+  void _prev;
+  void _formData;
+  const admin = await requireAdminAssured();
+
+  if (!config.telegram.botToken) {
+    return {
+      ok: false,
+      error: "TELEGRAM_BOT_TOKEN belum diisi di environment.",
+    };
+  }
+
+  let sent = 0;
+  let failed = 0;
+  let remaining = await countQueuedTelegramMessages();
+  for (let attempt = 0; attempt < 5 && remaining > 0; attempt += 1) {
+    const batch = await processTelegramMessages(50);
+    sent += batch.sent;
+    failed += batch.failed;
+    remaining = await countQueuedTelegramMessages();
+  }
+  const { ip } = await getRequestMeta();
+  await recordAudit({
+    actorId: admin.id,
+    action: "telegram.outbox_process",
+    targetType: "telegram_outbox",
+    targetId: null,
+    metadata: {
+      sent,
+      failed,
+      remaining,
+    },
+    ip,
+  });
+  revalidatePath("/admin/telegram");
+
+  const parts = [`Antrean diproses: ${sent} terkirim`];
+  if (failed > 0) parts.push(`${failed} gagal`);
+  parts.push(
+    remaining > 0
+      ? `${remaining} pesan masih dalam antrean, klik lagi untuk melanjutkan`
+      : "semua pesan selesai diproses",
+  );
+  return { ok: true, message: `${parts.join(", ")}.` };
 }

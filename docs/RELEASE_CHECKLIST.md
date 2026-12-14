@@ -11,7 +11,7 @@
 - [ ] Duplicate callback cannot duplicate activation or ledger entry.
 - [ ] Amount mismatch moves order to review.
 - [ ] QRIS amount/fee semantics confirmed with BinderPay.
-- [ ] QR image uses provider qrUrl only after URL validation.
+- [ ] QR image uses provider qrUrl only after URL validation, with qrContent fallback rendered locally when needed.
 - [ ] Check Payment button never self-confirms payment.
 - [ ] API key hash/pepper and rotation tested.
 - [ ] Fee Rp100 applied exactly once on successful developer transaction.
@@ -22,6 +22,7 @@
 - [ ] Telegram commands are scoped to linked user.
 - [ ] Super Admin bot controls inaccessible to normal users.
 - [ ] Broadcast preview, confirmation, rate limits and audit log tested.
+- [ ] Broadcast status leaves "Dalam antrean" after processing and the manual outbox drain works.
 - [ ] WhatsApp support template contains no secrets.
 - [ ] No reward logic shipped in v1.
 - [ ] Backup/restore and incident procedures documented.

@@ -320,20 +320,33 @@ async function snapRequest(
       typeof parsed.responseMessage === "string"
         ? parsed.responseMessage
         : "Permintaan ke BinderPay ditolak.";
+    // 4014700 = QRIS generate, 4015100 = QRIS query, 4017700 = QRIS cancel.
+    // BinderPay returns these when X-SIGNATURE cannot be verified, which in
+    // practice means the public half of BINDERPAY_PRIVATE_KEY_PEM has not been
+    // registered for this partner/project (or an old/sandbox key is deployed).
+    const signatureRejected =
+      responseCode === "4014700" ||
+      responseCode === "4015100" ||
+      responseCode === "4017700" ||
+      /invalid signature/i.test(providerMessage);
     console.error("[binderpay] snap request rejected", {
       ...requestLog,
       httpStatus: response.status,
       responseCode,
       responseMessage: providerMessage,
-      ...(responseCode === "4014700" || /invalid signature/i.test(providerMessage)
+      ...(signatureRejected
         ? {
-            hint: "Bandingkan privateKeyFingerprint dengan public key yang terdaftar di dashboard BinderPay untuk partner ini; pastikan base URL production, partner ID sama, dan tidak ada PATH lama.",
+            hint: "Bandingkan privateKeyFingerprint dengan public key request yang terdaftar di dashboard BinderPay untuk partner ini. Jalankan `npm run binderpay:public-key` untuk mencetak public key dari private key yang sedang dipakai, lalu upload ulang jika fingerprint berbeda. Pastikan juga base URL production, partner ID/project sama, dan tidak ada PATH lama.",
           }
         : {}),
     });
     throw new ProviderError(
       "PROVIDER_REJECTED",
-      responseCode ? `${responseCode}: ${providerMessage}` : providerMessage,
+      signatureRejected
+        ? `BinderPay menolak signature (${responseCode ?? `HTTP ${response.status}`}). Admin perlu memeriksa public key request yang terdaftar di dashboard BinderPay.`
+        : responseCode
+          ? `${responseCode}: ${providerMessage}`
+          : providerMessage,
       responseCode ?? undefined,
     );
   }

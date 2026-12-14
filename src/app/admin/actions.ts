@@ -1,6 +1,7 @@
 "use server";
 
 import QRCode from "qrcode";
+import { after } from "next/server";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
 import {
@@ -10,6 +11,7 @@ import {
   markSessionTotpVerified,
 } from "@/server/auth";
 import { recordAudit } from "@/server/audit";
+import { config } from "@/server/config";
 import {
   beginTotpEnrollment,
   confirmTotpEnrollment,
@@ -34,7 +36,9 @@ import {
 } from "@/server/services/wallet";
 import {
   addTelegramGroup,
+  countQueuedTelegramMessages,
   createBroadcast,
+  processBroadcastMessages,
   setBotSetting,
   setTelegramGroupEnabled,
 } from "@/server/services/telegram";
@@ -283,22 +287,64 @@ export async function broadcastAction(
   formData: FormData,
 ): Promise<ActionResult> {
   const admin = await requireAdminAssured();
+  if (!config.telegram.botToken) {
+    return {
+      ok: false,
+      error:
+        "TELEGRAM_BOT_TOKEN belum diisi. Broadcast tidak dibuat karena tidak ada pengirim yang aktif.",
+    };
+  }
   const message = String(formData.get("message") ?? "");
   const result = await createBroadcast(admin.id, message);
-  revalidatePath("/admin/telegram");
-  if (!result.ok) return { ok: false, error: result.error };
+  if (!result.ok) {
+    revalidatePath("/admin/telegram");
+    return { ok: false, error: result.error };
+  }
+
+  // Kirim batch pertama langsung agar status broadcast tidak tertahan di
+  // "Dalam antrean" sampai cron berikutnya berjalan.
+  const delivery = await processBroadcastMessages(result.broadcastId, 25);
+  let remaining = delivery.queued;
+  if (remaining > 0) {
+    after(async () => {
+      try {
+        for (let attempt = 0; attempt < 20 && remaining > 0; attempt += 1) {
+          const processed = await processBroadcastMessages(result.broadcastId, 100);
+          remaining = processed.queued;
+          if (remaining === 0) break;
+          await new Promise((resolve) => setTimeout(resolve, 500));
+        }
+      } catch (error) {
+        console.error("[telegram] background broadcast processing failed", error);
+      }
+    });
+  }
+  const remainingTotal = await countQueuedTelegramMessages();
+
   const { ip } = await getRequestMeta();
   await recordAudit({
     actorId: admin.id,
     action: "telegram.broadcast",
     targetType: "telegram_broadcast",
     targetId: result.broadcastId,
-    metadata: { recipients: result.recipients },
+    metadata: {
+      recipients: result.recipients,
+      sent: delivery.sent,
+      failed: delivery.failed,
+      broadcastRemaining: remaining,
+      remaining: remainingTotal,
+    },
     ip,
   });
+  revalidatePath("/admin/telegram");
+  const parts = [
+    `Broadcast diproses untuk ${result.recipients} penerima: ${delivery.sent} terkirim`,
+  ];
+  if (delivery.failed > 0) parts.push(`${delivery.failed} gagal`);
+  if (remaining > 0) parts.push(`${remaining} pesan lain diproses di latar belakang`);
   return {
     ok: true,
-    message: `Broadcast masuk antrean untuk ${result.recipients} penerima.`,
+    message: `${parts.join(", ")}.`,
   };
 }
 

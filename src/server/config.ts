@@ -605,5 +605,12 @@ export function getBinderPayConfig() {
     warnings: [...config.binderpay.warnings],
     privateKey: keyStatus(config.binderpay.privateKeyInfo),
     publicKey: keyStatus(config.binderpay.publicKeyInfo),
+    // SHA-256 SPKI fingerprint of the public key that BinderPay must have
+    // registered for request-signature verification. Read-only metadata; it
+    // never exposes private key material.
+    requestKeyFingerprint:
+      config.binderpay.privateKeyInfo.valid && config.binderpay.privateKeyPem
+        ? publicFingerprint(config.binderpay.privateKeyPem)
+        : null,
   };
 }

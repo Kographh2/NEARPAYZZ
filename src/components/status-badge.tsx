@@ -21,6 +21,7 @@ const STATUS_MAP: Record<string, { label: string; tone: Tone }> = {
   suspended: { label: "Ditangguhkan", tone: "warning" },
   open: { label: "Terbuka", tone: "warning" },
   queued: { label: "Dalam antrean", tone: "neutral" },
+  sending: { label: "Mengirim", tone: "warning" },
   expired: { label: "Kedaluwarsa", tone: "neutral" },
   cancelled: { label: "Dibatalkan", tone: "neutral" },
   revoked: { label: "Dicabut", tone: "danger" },

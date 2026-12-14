@@ -115,7 +115,7 @@ export function WebhookForm({
             type="url"
             required
             defaultValue={url ?? ""}
-            placeholder="https://example.com/webhooks/nearpay"
+            placeholder="https://domain-kamu.com/webhooks/nearpay"
             className="input font-mono text-xs"
           />
           <p className="mt-1 text-[11px] text-zinc-600">

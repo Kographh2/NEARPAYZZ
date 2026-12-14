@@ -1,4 +1,4 @@
-import { getDb, transaction } from "@/server/db";
+import { getDb, transaction, type Db } from "@/server/db";
 import {
   decryptString,
   encryptString,
@@ -263,54 +263,181 @@ export async function queueTelegramMessage(input: {
   );
 }
 
+interface QueuedTelegramMessage {
+  id: string;
+  telegram_user_id: string | null;
+  metadata: string;
+}
+
+async function processTelegramRows(
+  db: Db,
+  rows: QueuedTelegramMessage[],
+): Promise<{ sent: number; failed: number }> {
+  let sent = 0;
+  let failed = 0;
+  const batchSize = 5;
+  for (let index = 0; index < rows.length; index += batchSize) {
+    const batch = rows.slice(index, index + batchSize);
+    await Promise.all(
+      batch.map(async (row) => {
+        let text = "";
+        let chatId = row.telegram_user_id ?? "";
+        try {
+          const metadata = JSON.parse(row.metadata) as {
+            text?: string;
+            chat_id?: string;
+          };
+          text = metadata.text ?? "";
+          chatId = metadata.chat_id ?? chatId;
+        } catch {
+          // ignore malformed metadata
+        }
+        if (!chatId || !text) {
+          await db.run(
+            "UPDATE telegram_messages SET status = 'failed', updated_at = ? WHERE id = ?",
+            [nowIso(), row.id],
+          );
+          failed += 1;
+          return;
+        }
+        const ok = await sendTelegramMessage(chatId, text);
+        await db.run(
+          "UPDATE telegram_messages SET status = ?, updated_at = ? WHERE id = ?",
+          [ok ? "sent" : "failed", nowIso(), row.id],
+        );
+        if (ok) sent += 1;
+        else failed += 1;
+      }),
+    );
+  }
+  return { sent, failed };
+}
+
 export async function processTelegramMessages(
   limit = 10,
 ): Promise<{ sent: number; failed: number; skipped: boolean }> {
   if (!config.telegram.botToken) {
+    // Even without a bot token we can repair aggregate broadcast rows whose
+    // outbox messages were already processed.
+    await reconcileBroadcastStatuses();
     return { sent: 0, failed: 0, skipped: true };
   }
   const db = await getDb();
-  const rows = await db.all<{
-    id: string;
-    telegram_user_id: string | null;
-    metadata: string;
-  }>(
+  const rows = await db.all<QueuedTelegramMessage>(
     "SELECT id, telegram_user_id, metadata FROM telegram_messages WHERE direction = 'out' AND status = 'queued' ORDER BY created_at ASC LIMIT ?",
     [limit],
   );
 
-  let sent = 0;
-  let failed = 0;
-  for (const row of rows) {
-    let text = "";
-    let chatId = row.telegram_user_id ?? "";
-    try {
-      const metadata = JSON.parse(row.metadata) as {
-        text?: string;
-        chat_id?: string;
-      };
-      text = metadata.text ?? "";
-      chatId = metadata.chat_id ?? chatId;
-    } catch {
-      // ignore malformed metadata
-    }
-    if (!chatId || !text) {
-      await db.run(
-        "UPDATE telegram_messages SET status = 'failed', updated_at = ? WHERE id = ?",
-        [nowIso(), row.id],
-      );
-      failed += 1;
-      continue;
-    }
-    const ok = await sendTelegramMessage(chatId, text);
-    await db.run(
-      "UPDATE telegram_messages SET status = ?, updated_at = ? WHERE id = ?",
-      [ok ? "sent" : "failed", nowIso(), row.id],
-    );
-    if (ok) sent += 1;
-    else failed += 1;
-  }
+  const { sent, failed } = await processTelegramRows(db, rows);
+  await reconcileBroadcastStatuses(db);
   return { sent, failed, skipped: false };
+}
+
+export async function countQueuedTelegramMessages(): Promise<number> {
+  const db = await getDb();
+  const row = await db.get<{ count: number }>(
+    "SELECT COUNT(*) as count FROM telegram_messages WHERE direction = 'out' AND status = 'queued'",
+  );
+  return Number(row?.count ?? 0);
+}
+
+export async function countQueuedBroadcastMessages(
+  broadcastId: string,
+): Promise<number> {
+  const db = await getDb();
+  const row = await db.get<{ count: number }>(
+    `SELECT COUNT(*) as count
+     FROM telegram_messages
+     WHERE direction = 'out'
+       AND status = 'queued'
+       AND message_type = 'broadcast'
+       AND metadata->>'broadcast_id' = ?`,
+    [broadcastId],
+  );
+  return Number(row?.count ?? 0);
+}
+
+export async function processBroadcastMessages(
+  broadcastId: string,
+  limit = 100,
+): Promise<{ sent: number; failed: number; queued: number }> {
+  if (!config.telegram.botToken) {
+    await reconcileBroadcastStatuses();
+    return {
+      sent: 0,
+      failed: 0,
+      queued: await countQueuedBroadcastMessages(broadcastId),
+    };
+  }
+  const db = await getDb();
+  const rows = await db.all<QueuedTelegramMessage>(
+    `SELECT id, telegram_user_id, metadata
+     FROM telegram_messages
+     WHERE direction = 'out'
+       AND status = 'queued'
+       AND message_type = 'broadcast'
+       AND metadata->>'broadcast_id' = ?
+     ORDER BY created_at ASC
+     LIMIT ?`,
+    [broadcastId, limit],
+  );
+
+  const { sent, failed } = await processTelegramRows(db, rows);
+  await reconcileBroadcastStatuses(db);
+  return {
+    sent,
+    failed,
+    queued: await countQueuedBroadcastMessages(broadcastId),
+  };
+}
+
+/**
+ * Keep the aggregate broadcast row in sync with its outbox messages.
+ *
+ * A broadcast is marked `sending` while any recipient is still queued. Once
+ * every recipient has been processed it becomes `completed` (at least one
+ * message sent) or `failed` (all attempts failed). Legacy broadcasts that have
+ * no recipient rows are marked failed because there is nothing left to send.
+ */
+export async function reconcileBroadcastStatuses(db?: Db): Promise<void> {
+  const database = db ?? (await getDb());
+  const timestamp = nowIso();
+  await database.run(
+    `WITH stats AS (
+       SELECT metadata->>'broadcast_id' AS broadcast_id,
+              COUNT(*) FILTER (WHERE status = 'queued')::int AS queued,
+              COUNT(*) FILTER (WHERE status = 'sent')::int AS sent,
+              COUNT(*) FILTER (WHERE status = 'failed')::int AS failed
+       FROM telegram_messages
+       WHERE message_type = 'broadcast'
+         AND metadata->>'broadcast_id' IS NOT NULL
+       GROUP BY metadata->>'broadcast_id'
+     )
+     UPDATE telegram_broadcasts b
+     SET status = CASE
+           WHEN stats.queued > 0 THEN 'sending'
+           WHEN stats.sent > 0 THEN 'completed'
+           WHEN stats.failed > 0 THEN 'failed'
+           ELSE 'completed'
+         END,
+         updated_at = ?
+     FROM stats
+    WHERE b.id::text = stats.broadcast_id
+    `,
+         [timestamp],
+       );
+  await database.run(
+    `UPDATE telegram_broadcasts b
+     SET status = 'failed', updated_at = ?
+     WHERE b.status IN ('queued', 'sending')
+       AND NOT EXISTS (
+         SELECT 1
+         FROM telegram_messages m
+         WHERE m.message_type = 'broadcast'
+           AND m.metadata->>'broadcast_id' = b.id::text
+       )`,
+    [timestamp],
+  );
 }
 
 export async function getBotOutbox(limit = 20): Promise<Array<{
@@ -387,6 +514,12 @@ export async function createBroadcast(
   const recipients = await db.all<{ telegram_user_id: string }>(
     "SELECT telegram_user_id FROM telegram_users WHERE user_id IS NOT NULL AND is_blocked = 0",
   );
+  if (recipients.length === 0) {
+    return {
+      ok: false,
+      error: "Belum ada user Telegram terhubung. Broadcast tidak dibuat.",
+    };
+  }
   const broadcastId = newId();
   const timestamp = nowIso();
   await transaction(async (tx) => {
@@ -421,10 +554,29 @@ export async function listBroadcasts(limit = 10): Promise<Array<{
   message: string;
   status: string;
   created_at: string;
+  total: number;
+  queued: number;
+  sent: number;
+  failed: number;
 }>> {
   const db = await getDb();
   return db.all(
-    "SELECT id, message, status, created_at FROM telegram_broadcasts ORDER BY created_at DESC LIMIT ?",
+    `WITH recent AS (
+       SELECT id, message, status, created_at
+       FROM telegram_broadcasts
+       ORDER BY created_at DESC
+       LIMIT ?
+     )
+     SELECT r.id, r.message, r.status, r.created_at,
+            COUNT(m.id)::int AS total,
+            COUNT(m.id) FILTER (WHERE m.status = 'queued')::int AS queued,
+            COUNT(m.id) FILTER (WHERE m.status = 'sent')::int AS sent,
+            COUNT(m.id) FILTER (WHERE m.status = 'failed')::int AS failed
+     FROM recent r
+     LEFT JOIN telegram_messages m
+       ON m.metadata->>'broadcast_id' = r.id::text
+     GROUP BY r.id, r.message, r.status, r.created_at
+     ORDER BY r.created_at DESC`,
     [limit],
   );
 }

@@ -15,12 +15,11 @@ import { requireUser } from "@/server/auth";
 import { getLicenseState } from "@/server/services/licenses";
 import { getUserProject } from "@/server/services/projects";
 import { getTransactionForUser } from "@/server/services/transactions";
-import {
-  isAllowedQrDisplayUrl,
-  isSimulatorMode,
-} from "@/server/providers/binderpay";
+import { isSimulatorMode } from "@/server/providers/binderpay";
 import { config } from "@/server/config";
+import { resolveQrImageSrc } from "@/server/qris-display";
 import { Alert } from "@/components/alert";
+import { BinderPayBadge } from "@/components/payment-provider";
 import { CopyButton } from "@/components/copy-button";
 import { Countdown } from "@/components/countdown";
 import { StatusBadge } from "@/components/status-badge";
@@ -58,10 +57,11 @@ export default async function TransactionDetailPage({
     txn.expires_at !== null &&
     txn.expires_at <= new Date().toISOString();
   const effectiveStatus = isPastExpiry ? "expired" : txn.status;
-  const qrUrl =
-    effectiveStatus === "pending" && isAllowedQrDisplayUrl(txn.qr_url)
-      ? txn.qr_url
-      : null;
+  const qrSrc = await resolveQrImageSrc({
+    qrUrl: txn.qr_url,
+    qrContent: txn.qr_content,
+    status: effectiveStatus,
+  });
   const canSimulate =
     config.isDev && isSimulatorMode() && effectiveStatus === "pending";
   const canAct = effectiveStatus === "pending" && !license.locked;
@@ -76,10 +76,13 @@ export default async function TransactionDetailPage({
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           Semua transaksi
         </Link>
-        <StatusBadge
-          status={effectiveStatus}
-          label={TRANSACTION_STATUS_LABEL[effectiveStatus]}
-        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <BinderPayBadge />
+          <StatusBadge
+            status={effectiveStatus}
+            label={TRANSACTION_STATUS_LABEL[effectiveStatus]}
+          />
+        </div>
       </div>
 
       {query.error ? <Alert variant="danger">{query.error}</Alert> : null}
@@ -109,9 +112,9 @@ export default async function TransactionDetailPage({
             QRIS transaksi
           </div>
           <div className="mt-5 flex justify-center">
-            {qrUrl ? (
+            {qrSrc ? (
               <img
-                src={qrUrl}
+                src={qrSrc}
                 alt={`QRIS ${txn.external_id}`}
                 width={288}
                 height={288}
@@ -122,25 +125,35 @@ export default async function TransactionDetailPage({
                 <QrCode className="h-8 w-8 text-zinc-500" aria-hidden="true" />
                 <p className="mt-3 text-sm font-medium text-zinc-300">
                   {effectiveStatus === "pending"
-                    ? "QR tidak tersedia"
-                    : "QR sudah tidak aktif"}
+                    ? "QRIS belum dapat ditampilkan"
+                    : "QRIS sudah tidak aktif"}
                 </p>
                 <p className="mt-1 text-xs text-zinc-500">
-                  Jangan membuat QR manual dari data transaksi. Hubungi dukungan jika
-                  kamu memerlukan bantuan.
+                  {effectiveStatus === "pending"
+                    ? "Muat ulang halaman atau hubungi dukungan. Jangan membuat QR manual dari data transaksi."
+                    : "Transaksi ini tidak lagi menerima pembayaran."}
                 </p>
+                {effectiveStatus === "pending" ? (
+                  <Link
+                    href={`/dashboard/transactions/${txn.id}`}
+                    className="btn-secondary btn-sm mt-4"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Muat ulang
+                  </Link>
+                ) : null}
               </div>
             )}
           </div>
           {effectiveStatus === "pending" ? (
             <p className="mt-4 text-center text-xs text-zinc-500">
-              Berlaku sampai{" "}
+              QRIS dibuat oleh BinderPay. Berlaku sampai{" "}
               <Countdown expiresAt={txn.expires_at} className="text-zinc-300" />
             </p>
           ) : effectiveStatus === "paid" ? (
             <div className="mt-4 flex items-center justify-center gap-2 text-sm text-emerald-300">
               <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-              Dibayar {formatDateTime(txn.paid_at)}
+              Dibayar {formatDateTime(txn.paid_at)} · diverifikasi BinderPay
             </div>
           ) : null}
           {isSimulatorMode() && config.isDev ? (
@@ -156,6 +169,7 @@ export default async function TransactionDetailPage({
             <DetailRow label="Nominal" value={formatIDR(txn.amount_idr)} strong />
             <DetailRow label="External ID" value={txn.external_id} mono copy />
             <DetailRow label="Referensi" value={txn.provider_reference} mono copy />
+            <DetailRow label="Provider QRIS" value="BinderPay" />
             <DetailRow label="Project" value={project?.name ?? "-"} />
             <DetailRow label="Dibuat" value={formatDateTime(txn.created_at)} />
             <DetailRow label="Kedaluwarsa" value={formatDateTime(txn.expires_at)} />

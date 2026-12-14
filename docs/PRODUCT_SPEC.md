@@ -42,7 +42,7 @@ NearPay adalah SaaS untuk developer yang membutuhkan API QRIS, dashboard transak
 ## Billing
 - Website dan Telegram menggunakan service order yang sama.
 - QRIS dibuat di backend melalui BinderPay.
-- Render `qrUrl` sebagai gambar remote setelah domain/URL divalidasi; fallback yang aman jika gagal.
+- Render `qrUrl` sebagai gambar remote setelah domain/URL divalidasi; jika tidak tersedia, render `qrContent` dari provider menjadi QR lokal (payload apa adanya, bukan URL gambar).
 - Simpan `qrContent` hanya untuk kebutuhan yang benar-benar diperlukan; jangan menganggap itu URL gambar.
 - Tampilkan detail order sebagai teks dan tombol `Cek Pembayaran`.
 - Tombol hanya memicu query server-side; tidak menandakan lunas.

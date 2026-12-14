@@ -163,8 +163,14 @@ export function DashboardShell({
         <main className="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
           {children}
           <footer className="mt-12 flex flex-col gap-2 border-t border-white/[0.06] pt-5 text-xs text-zinc-600 sm:flex-row sm:items-center sm:justify-between">
-            <p>
-              NearPay <span className="text-[#A855F7]">Payments. Closer.</span>
+            <p className="flex flex-wrap items-center gap-x-2 gap-y-1">
+              <span>
+                NearPay <span className="text-[#A855F7]">Payments. Closer.</span>
+              </span>
+              <span className="inline-flex items-center gap-1.5">
+                <ShieldCheck className="h-3.5 w-3.5 text-[#A855F7]" aria-hidden="true" />
+                QRIS via BinderPay
+              </span>
             </p>
             <p>
               Butuh bantuan?{" "}

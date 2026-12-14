@@ -16,6 +16,7 @@ import {
 } from "@/server/services/licenses";
 import { Alert } from "@/components/alert";
 import { PageHeader } from "@/components/page-header";
+import { PaymentProviderNotice } from "@/components/payment-provider";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { SubmitButton } from "@/components/submit-button";
@@ -100,6 +101,8 @@ export default async function PricePage({
         </Alert>
       ) : null}
 
+      <PaymentProviderNotice />
+
       {plans.length === 0 ? (
         <EmptyState
           icon={Sparkles}
@@ -177,11 +180,14 @@ export default async function PricePage({
                     <input type="hidden" name="planId" value={plan.id} />
                     <SubmitButton
                       className={`w-full ${index === 1 ? "btn-primary" : "btn-secondary"}`}
-                      pendingText="Membuat QRIS..."
+                      pendingText="Menyiapkan QRIS BinderPay..."
                     >
                       Beli {plan.name}
                       <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </SubmitButton>
+                    <p className="mt-2 text-center text-[11px] text-zinc-600">
+                      QRIS BinderPay · lisensi aktif otomatis
+                    </p>
                   </form>
                 ) : (
                   <button type="button" disabled className="btn-secondary mt-6 w-full">
@@ -200,8 +206,8 @@ export default async function PricePage({
         {[
           {
             icon: CircleDollarSign,
-            title: "Bayar dengan QRIS",
-            text: "QRIS dibuat server-side melalui BinderPay. Nominal mengikuti harga paket yang berlaku.",
+            title: "QRIS via BinderPay",
+            text: "QRIS dibuat server-side oleh BinderPay. Nominal mengikuti harga paket yang berlaku.",
           },
           {
             icon: ShieldCheck,

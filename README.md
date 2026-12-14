@@ -112,6 +112,7 @@ Telegram webhook:
 Cron (wajib di production):
 - `GET`/`POST /api/cron/tick` dengan `Authorization: Bearer $CRON_SECRET`.
 - Menjalankan: expire order/transaksi/lisensi, retry webhook, kirim outbox Telegram, cleanup idempotency key.
+- Broadcast mengirim batch pertama langsung saat dibuat; sisa antrean diproses di background atau cron. Admin juga bisa memakai tombol **Proses antrean sekarang** di `/admin/telegram`.
 - `vercel.json` default harian (`0 0 * * *`) agar aman di Vercel Hobby. Untuk tick tiap menit, gunakan Vercel Pro Cron atau scheduler eksternal (GitHub Actions/server cron).
 
 ## Deployment (Vercel + Supabase)

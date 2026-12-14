@@ -6,6 +6,7 @@ import {
   BadgeCheck,
   CheckCircle2,
   QrCode,
+  RefreshCw,
   ScanLine,
   ShieldCheck,
 } from "lucide-react";
@@ -14,12 +15,11 @@ import {
   getLicenseOrderForUser,
   getLicenseState,
 } from "@/server/services/licenses";
-import {
-  isAllowedQrDisplayUrl,
-  isSimulatorMode,
-} from "@/server/providers/binderpay";
+import { isSimulatorMode } from "@/server/providers/binderpay";
 import { config } from "@/server/config";
+import { resolveQrImageSrc } from "@/server/qris-display";
 import { Alert } from "@/components/alert";
+import { BinderPayBadge } from "@/components/payment-provider";
 import { CopyButton } from "@/components/copy-button";
 import { Countdown } from "@/components/countdown";
 import { StatusBadge } from "@/components/status-badge";
@@ -57,10 +57,11 @@ export default async function CheckoutPage({
     order.expires_at !== null &&
     order.expires_at <= new Date().toISOString();
   const effectiveStatus = isPastExpiry ? "expired" : order.status;
-  const qrUrl =
-    effectiveStatus === "pending" && isAllowedQrDisplayUrl(order.qr_url)
-      ? order.qr_url
-      : null;
+  const qrSrc = await resolveQrImageSrc({
+    qrUrl: order.qr_url,
+    qrContent: order.qr_content,
+    status: effectiveStatus,
+  });
   const canSimulate =
     config.isDev && isSimulatorMode() && effectiveStatus === "pending";
 
@@ -74,10 +75,13 @@ export default async function CheckoutPage({
           <ArrowLeft className="h-4 w-4" aria-hidden="true" />
           {effectiveStatus === "paid" ? "Kembali ke dashboard" : "Kembali ke harga"}
         </Link>
-        <StatusBadge
-          status={effectiveStatus}
-          label={LICENSE_ORDER_STATUS_LABEL[effectiveStatus]}
-        />
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          <BinderPayBadge />
+          <StatusBadge
+            status={effectiveStatus}
+            label={LICENSE_ORDER_STATUS_LABEL[effectiveStatus]}
+          />
+        </div>
       </div>
 
       {query.error ? <Alert variant="danger">{query.error}</Alert> : null}
@@ -119,6 +123,10 @@ export default async function CheckoutPage({
                 ? " selamanya."
                 : ` sampai ${formatDate(license.expiresAt)}.`}
             </p>
+            <p className="mt-2 inline-flex items-center gap-1.5 text-xs text-emerald-200/80">
+              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              Pembayaran diverifikasi server-side melalui BinderPay.
+            </p>
             {query.simulated ? (
               <p className="mt-2 text-xs text-amber-200/80">
                 Aktivasi ini berasal dari simulasi provider development, bukan
@@ -129,6 +137,7 @@ export default async function CheckoutPage({
           <div className="grid gap-4 px-6 py-6 sm:grid-cols-2">
             <DetailRow label="Paket" value={order.plan_snapshot.name} />
             <DetailRow label="Nominal" value={formatIDR(order.amount_idr)} />
+            <DetailRow label="Provider QRIS" value="BinderPay" />
             <DetailRow label="Kode order" value={order.order_code} mono />
             <DetailRow label="Dibayar" value={formatDateTime(order.paid_at)} />
           </div>
@@ -149,9 +158,9 @@ export default async function CheckoutPage({
               Scan QRIS untuk membayar
             </div>
             <div className="mt-5 flex justify-center">
-              {qrUrl ? (
+              {qrSrc ? (
                 <img
-                  src={qrUrl}
+                  src={qrSrc}
                   alt={`QRIS pembayaran ${order.order_code}`}
                   width={288}
                   height={288}
@@ -161,18 +170,25 @@ export default async function CheckoutPage({
                 <div className="flex h-72 w-72 flex-col items-center justify-center rounded-md border border-dashed border-white/15 bg-white/[0.02] px-6 text-center">
                   <QrCode className="h-8 w-8 text-zinc-500" aria-hidden="true" />
                   <p className="mt-3 text-sm font-medium text-zinc-300">
-                    Gambar QRIS belum tersedia
+                    QRIS belum dapat ditampilkan
                   </p>
                   <p className="mt-1 text-xs text-zinc-500">
-                    Gunakan tombol Cek Pembayaran atau hubungi dukungan. Jangan
-                    membuat QR dari data yang tidak terverifikasi.
+                    Muat ulang halaman untuk mengambil QR terbaru. Jika masih kosong,
+                    gunakan Cek Pembayaran atau hubungi dukungan.
                   </p>
+                  <Link
+                    href={`/checkout/${order.id}`}
+                    className="btn-secondary btn-sm mt-4"
+                  >
+                    <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    Muat ulang
+                  </Link>
                 </div>
               )}
             </div>
             <p className="mt-4 text-center text-xs leading-relaxed text-zinc-500">
-              Bayar tepat sesuai nominal. NearPay tidak menambahkan biaya platform ke
-              nominal QRIS ini.
+              QRIS dibuat oleh BinderPay. Bayar tepat sesuai nominal; NearPay tidak
+              menambahkan biaya platform ke nominal QRIS ini.
             </p>
             {isSimulatorMode() && config.isDev ? (
               <p className="mt-3 rounded-md border border-amber-500/20 bg-amber-500/[0.06] px-3 py-2 text-center text-[11px] text-amber-200/80">
@@ -192,6 +208,13 @@ export default async function CheckoutPage({
                 <span className="text-zinc-500">Nominal</span>
                 <span className="text-lg font-bold tabular-nums text-white">
                   {formatIDR(order.amount_idr)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-zinc-500">Provider QRIS</span>
+                <span className="inline-flex items-center gap-1.5 font-medium text-white">
+                  <ShieldCheck className="h-3.5 w-3.5 text-[#A855F7]" aria-hidden="true" />
+                  BinderPay
                 </span>
               </div>
               <div className="flex items-center justify-between gap-3">
@@ -242,8 +265,8 @@ export default async function CheckoutPage({
             </div>
 
             <p className="mt-4 text-[11px] leading-relaxed text-zinc-600">
-              Tombol Cek Pembayaran hanya menanyakan status ke server dan provider.
-              Status lunas tidak pernah ditentukan oleh klik di browser.
+              Cek Pembayaran menanyakan status ke server NearPay, lalu server memeriksa
+              BinderPay. Status lunas tidak pernah ditentukan oleh klik di browser.
             </p>
           </section>
 

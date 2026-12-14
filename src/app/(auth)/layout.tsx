@@ -4,6 +4,7 @@ import { Logo } from "@/components/logo";
 const FEATURES = [
   "Satu API QRIS untuk semua kebutuhan pembayaran.",
   "Dashboard transaksi, wallet, dan webhook developer.",
+  "QRIS dan pembayaran lisensi diproses oleh BinderPay.",
   "Lisensi fleksibel dengan aktivasi otomatis.",
 ];
 

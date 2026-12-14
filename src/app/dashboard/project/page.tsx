@@ -24,6 +24,7 @@ import { Alert } from "@/components/alert";
 import { PageHeader } from "@/components/page-header";
 import { ActionForm } from "@/components/action-form";
 import { LicenseGate } from "@/components/license-gate";
+import { BinderPayBadge } from "@/components/payment-provider";
 import { StatusBadge } from "@/components/status-badge";
 import { EmptyState } from "@/components/empty-state";
 import { SubmitButton } from "@/components/submit-button";
@@ -47,11 +48,6 @@ export default async function ProjectPage() {
   const project = await getUserProject(user.id);
   const license = await getLicenseState(user.id);
   const payment = getBinderPayConfig();
-  const paymentBadge = payment.simulator
-    ? { status: "pending", label: "Simulator" }
-    : payment.readyForLive
-      ? { status: "active", label: "Aktif" }
-      : { status: "warning", label: "Belum dikonfigurasi" };
 
   if (!project) {
     return (
@@ -91,7 +87,7 @@ export default async function ProjectPage() {
                 required
                 minLength={2}
                 maxLength={60}
-                placeholder="Contoh: Kasir Kopi Senja"
+                placeholder="Kasir Kopi Senja"
                 className="input"
               />
             </ActionForm>
@@ -173,24 +169,22 @@ export default async function ProjectPage() {
         </div>
       </section>
 
-      <section className="card p-5">
+      <section className="card p-5" id="binderpay">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div>
             <div className="flex items-center gap-2">
               <ShieldCheck className="h-4 w-4 text-[#A855F7]" aria-hidden="true" />
               <h2 className="text-sm font-semibold text-white">
-                Integrasi BinderPay
+                Pembayaran QRIS · BinderPay
               </h2>
             </div>
-            <p className="mt-1 text-xs text-zinc-500">
-              Status dibaca dari konfigurasi server yang sama dengan pembayaran,
-              bukan dari flag frontend.
+            <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-500">
+              NearPay memakai BinderPay untuk membuat dan memverifikasi QRIS.
+              Status pembayaran dibaca dari callback atau query provider, bukan
+              dari browser.
             </p>
           </div>
-          <StatusBadge
-            status={paymentBadge.status}
-            label={paymentBadge.label}
-          />
+          <BinderPayBadge />
         </div>
 
         {payment.reasons.length > 0 ? (
@@ -213,72 +207,100 @@ export default async function ProjectPage() {
           </Alert>
         ) : null}
 
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
-          <div>
-            <dt className="text-xs text-zinc-500">Mode</dt>
-            <dd className="mt-1 font-medium text-white">
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-md border border-white/[0.07] bg-white/[0.02] p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Mode
+            </p>
+            <p className="mt-1 text-sm font-semibold text-white">
               {payment.mode === "live"
                 ? "LIVE"
                 : payment.mode === "simulator"
                   ? "SIMULATOR"
                   : "NONAKTIF"}
-            </dd>
+            </p>
           </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Environment</dt>
-            <dd className="mt-1 font-medium text-white">
+          <div className="rounded-md border border-white/[0.07] bg-white/[0.02] p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Environment
+            </p>
+            <p className="mt-1 text-sm font-semibold text-white">
               {payment.baseUrl === "https://api.binderpay.id"
                 ? "Production"
                 : payment.baseUrl === "https://api-sandbox.binderpay.id"
                   ? "Sandbox"
                   : "Custom"}
-            </dd>
+            </p>
           </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Base URL</dt>
-            <dd className="mt-1 truncate font-mono text-xs text-zinc-300">
-              {payment.baseUrl || "-"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Channel</dt>
-            <dd className="mt-1 font-medium text-white">
+          <div className="rounded-md border border-white/[0.07] bg-white/[0.02] p-3">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-zinc-500">
+              Channel
+            </p>
+            <p className="mt-1 text-sm font-semibold text-white">
               {payment.channelId || "-"}
-            </dd>
+            </p>
           </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Partner ID</dt>
-            <dd className="mt-1 font-mono text-xs text-zinc-300">
-              {payment.partnerId || "-"}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Private key</dt>
-            <dd className="mt-1 text-xs text-zinc-300">
-              {payment.privateKey.valid
-                ? `Valid ${payment.privateKey.bits ?? "?"}-bit (${payment.privateKey.source})`
-                : `Tidak valid${
-                    payment.privateKey.error ? `: ${payment.privateKey.error}` : ""
-                  }`}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Public callback</dt>
-            <dd className="mt-1 text-xs text-zinc-300">
-              {payment.publicKey.valid
-                ? `Valid ${payment.publicKey.bits ?? "?"}-bit (${payment.publicKey.source})`
-                : `Tidak valid${
-                    payment.publicKey.error ? `: ${payment.publicKey.error}` : ""
-                  }`}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-xs text-zinc-500">Siap live</dt>
-            <dd className="mt-1 font-medium text-white">
-              {payment.readyForLive ? "Ya" : "Tidak"}
-            </dd>
-          </div>
-        </dl>
+        </div>
+
+        <details className="mt-4 rounded-md border border-white/[0.07] bg-white/[0.02]">
+          <summary className="cursor-pointer select-none px-4 py-3 text-xs font-medium text-zinc-300">
+            Detail teknis & kunci
+          </summary>
+          <dl className="grid gap-3 border-t border-white/[0.07] p-4 text-sm sm:grid-cols-2">
+            <div>
+              <dt className="text-xs text-zinc-500">Base URL</dt>
+              <dd className="mt-1 truncate font-mono text-xs text-zinc-300">
+                {payment.baseUrl || "-"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">Partner ID</dt>
+              <dd className="mt-1 font-mono text-xs text-zinc-300">
+                {payment.partnerId || "-"}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">Private key request</dt>
+              <dd className="mt-1 text-xs text-zinc-300">
+                {payment.privateKey.valid
+                  ? `Valid ${payment.privateKey.bits ?? "?"}-bit (${payment.privateKey.source})`
+                  : `Tidak valid${
+                      payment.privateKey.error ? `: ${payment.privateKey.error}` : ""
+                    }`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">Public key callback</dt>
+              <dd className="mt-1 text-xs text-zinc-300">
+                {payment.publicKey.valid
+                  ? `Valid ${payment.publicKey.bits ?? "?"}-bit (${payment.publicKey.source})`
+                  : `Tidak valid${
+                      payment.publicKey.error ? `: ${payment.publicKey.error}` : ""
+                    }`}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-xs text-zinc-500">Siap live</dt>
+              <dd className="mt-1 font-medium text-white">
+                {payment.readyForLive ? "Ya" : "Tidak"}
+              </dd>
+            </div>
+            <div className="sm:col-span-2">
+              <dt className="text-xs text-zinc-500">
+                Request key fingerprint (SHA-256)
+              </dt>
+              <dd className="mt-1 break-all font-mono text-[11px] leading-5 text-zinc-300">
+                {payment.requestKeyFingerprint ?? "-"}
+              </dd>
+              <p className="mt-1 text-[11px] text-zinc-500">
+                Public key dari private key ini harus terdaftar di dashboard
+                BinderPay untuk partner yang sama. Jika BinderPay menolak dengan
+                4014700/4015100, samakan fingerprint ini dengan kunci yang
+                terdaftar.
+              </p>
+            </div>
+          </dl>
+        </details>
 
         {payment.simulator ? (
           <p className="mt-4 text-xs text-zinc-500">

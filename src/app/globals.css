@@ -172,13 +172,6 @@ body {
       radial-gradient(60% 60% at 50% 0%, rgba(108, 59, 255, 0.28), transparent 70%),
       #111116;
   }
-
-  .locked-preview {
-    filter: blur(6px);
-    opacity: 0.55;
-    pointer-events: none;
-    user-select: none;
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
